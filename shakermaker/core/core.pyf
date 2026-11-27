@@ -86,6 +86,47 @@ python module core ! in
             real intent(out), depend(nfft), dimension(2*nfft) :: nn
             real intent(out), depend(nx), dimension(nx) :: t0
         end subroutine subgreen2
+        subroutine subgreenk(mb,src,rcv,stype,updn,d,a,b,rho,qa,qb,dt,nfft,tb,nx,sigma,smth,pmin,pmax,dk,kc,taper,x,xmaxin,fcutin,nkmax,jmax,dosum,u,nk,tz,tj0,tj1,tj2,spec,t0,par,info) ! in :core:subgreenk.f
+            threadsafe
+            integer :: mb
+            integer :: src
+            integer :: rcv
+            integer :: stype
+            integer :: updn
+            real depend(mb), dimension(mb) :: d
+            real depend(mb), dimension(mb) :: a
+            real depend(mb), dimension(mb) :: b
+            real depend(mb), dimension(mb) :: rho
+            real depend(mb), dimension(mb) :: qa
+            real depend(mb), dimension(mb) :: qb
+            real :: dt
+            integer :: nfft
+            integer :: tb
+            integer :: nx
+            real :: sigma
+            integer :: smth
+            real :: pmin
+            real :: pmax
+            real :: dk
+            real :: kc
+            real :: taper
+            real depend(nx), dimension(nx) :: x
+            real :: xmaxin
+            real :: fcutin
+            integer :: nkmax
+            integer :: jmax
+            integer :: dosum
+            complex intent(out), depend(nkmax,jmax), dimension(3,3,nkmax,jmax) :: u
+            integer intent(out), depend(jmax), dimension(jmax) :: nk
+            real intent(out), depend(nx,nkmax), dimension(nx,nkmax) :: tz
+            real intent(out), depend(nx,nkmax), dimension(nx,nkmax) :: tj0
+            real intent(out), depend(nx,nkmax), dimension(nx,nkmax) :: tj1
+            real intent(out), depend(nx,nkmax), dimension(nx,nkmax) :: tj2
+            complex intent(out), depend(nx,jmax), dimension(nx,9,jmax) :: spec
+            real intent(out), depend(nx), dimension(nx) :: t0
+            real intent(out), dimension(11) :: par
+            integer intent(out) :: info
+        end subroutine subgreenk
         subroutine subtrav(ne,vab,hh,srclay,rcvlay,x,tt0) ! in :core:subtrav.f
             integer :: ne
             real depend(ne), dimension(ne) :: vab
