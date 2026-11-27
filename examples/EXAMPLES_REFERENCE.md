@@ -16,8 +16,7 @@ at the end. Nothing in this document is inferred or invented to fill those gaps.
 
 ## How examples are run as a suite
 
-`examples/run_all_smoke.py` walks every `.py` file under `examples/` (skipping `legacy_examples/`,
-any `notebooks/` directory, and any generated `_*` output directory) and runs each as a
+`examples/run_all_smoke.py` walks every `.py` file under `examples/` (skipping any `notebooks/` directory, and any generated `_*` output directory) and runs each as a
 subprocess, classifying it PASS / SKIP (if `"SKIP"` appears in stdout/stderr — the pattern
 every gracefully-degrading script in this repo uses) / FAIL. `12_validation/` is skipped
 unless `--full` is passed, because it runs a full (non-OP) FK synthesis and is slow.
@@ -51,7 +50,6 @@ run manually.
 | [16_run_inter](#16-run-inter) | DRM box coherence: reused vs interpolated Green's functions | Optional | No | Yes (`run_nearest` and `run_inter`) |
 | [17_sw4_reference](#17-sw4-reference) | Six SW4 reference cases (two media, point sources and a fault) | Only to regenerate | SW4 output (included as data) | Only to regenerate |
 | [18_sw4_engines](#18-sw4-engines) | The five engines against SW4 and against the exact engine | No | Results of 17 (included as data) | No (reads stored results) |
-| [legacy_examples](#legacy-examples) | Original upstream regression suite | No | No | Yes (legacy path) |
 
 ---
 
@@ -1324,94 +1322,6 @@ The cases of `17_sw4_reference` with the five engines (`run`, `exact`, `nearest`
   engine: `nearest` 28-77 %, `inter_tensor` 0.5-3.3 %, `inter_grid` below 1.4 %.
 - **`notebooks/sw4_engines.ipynb`**: runs `compare.py` and plots agreement per case and engine, traces at a
   surface receiver, the DRM layer difference, agreement against depth and the cost of each engine.
-
-## Legacy Examples
-
-`examples/legacy_examples/`
-
-A 6-script regression suite (no notebooks) preserving José A. Abell's original upstream
-ShakerMaker workflow, deliberately kept unmodified so it can serve as a canary. Per its
-own `README.md`: "if any of them stops working after a change, the original workflow was
-broken." Five scripts (`example0`–`example4`) exercise the classic high-level API
-(`CrustModel`/`PointSource`/`FaultSource`/`Station`/`ShakerMaker.run()`). The sixth
-(`example5`) is qualitatively different — it drops to the raw Fortran `subgreen` kernel
-entirely. None require MPI, numba, or any external data file beyond what a sibling script
-in this same folder generates.
-
-#### `README.md`
-States these are the unmodified upstream examples, kept as a regression reference for the
-classic `ShakerMaker.run()` path (not the OP pipeline).
-
-#### `example0_readme_example.py`
-- **Purpose**: Minimal end-to-end demo — 2-layer `CrustModel` by hand, one point source,
-  one station, `model.run()` with class defaults (no explicit `dt`/`nfft`/`dk`/`tb`),
-  plots with `ZENTPlot`.
-- **Outputs**: No file written. Interactive `ZENTPlot(s, xlim=[0,60], show=True)`
-  (blocking).
-- **Dependencies**: base shakermaker only.
-
-#### `example1_simple.py`
-- **Purpose**: Same pattern as example0 but uses the pre-packaged `SCEC_LOH_1()` crust
-  instead of a hand-built one, passes explicit `dt/nfft/dk/tb` to `model.run()`. Station
-  has `filter_results=True` (10 Hz low-pass).
-- **Outputs**: No file. `ZENTPlot(s, show=True, xlim=[0,3])`.
-- **Note**: imports `from shakermaker import shakermaker` then
-  `shakermaker.ShakerMaker(...)`, whereas `example0` and the numbered `examples/` folders
-  use `from shakermaker.shakermaker import ShakerMaker` — cosmetic only, both resolve to
-  the same class.
-
-#### `example2_drm.py`
-- **Purpose**: DRM workflow — single point source with a `Brune` STF, single-layer
-  (halfspace-only) crust, `DRMBox` sized off `fmax` and `vs`
-  (`dx = vs/fmax/15`), writes results via `DRMHDF5StationListWriter` (no plot).
-  `dt` derived from `fmax` (`dt=1/(2*fmax)`, Nyquist-consistent).
-- **Outputs**: `motions.h5drm`, written **to the current working directory** (relative
-  path, not scoped to the example folder).
-- **Dependencies**: h5py. No MPI (uses `.run()`, not `.run_nearest()`).
-- **Note**: this script's `DRMBox(x0, [nx,ny,nz], [dx,dx,dx], metadata={...})` call
-  matches the current (positional `pos, nelems, h`) constructor signature — no
-  inconsistency found against the current codebase for this particular script.
-
-#### `example3-save-station.py`
-- **Purpose**: Builds a 2-layer crust from elastic parameters (`Vs`, `nu`, `rho` →
-  derives `G`, `M`, `Vp` via Lamé/Poisson relations) with a `Brune`-STF source, runs
-  `model.run()`, saves the station via `s.save("mystation.npz")`, prints `s`, plots.
-- **Outputs**: `mystation.npz`, written to CWD.
-- **Dependencies**: base shakermaker + `math.sqrt`.
-- ⚠️ **Open questions**:
-  1. `nfft=4096/8` evaluates to a Python **float** (`512.0`), not cast to `int`, before being passed to `model.run(nfft=nfft, ...)`. Whether the underlying f2py `subgreen` call tolerates a float `nfft` (silent numpy coercion vs. an error) was not traced into `shakermaker.py`/`core.pyf` to confirm.
-  2. A `for z in [1.]:` loop wraps the whole script body, with a commented-out multi-value alternative (`#[0.2,0.5,1,1.5]`) right next to it — reads like leftover exploratory/parametric-sweep code never cleaned up. No functional effect (loop always runs once), but the reason for keeping it as a loop of one is not stated.
-
-#### `example4-load-station.py`
-- **Purpose**: Companion/continuation of `example3` — loads a previously saved `Station`
-  from `mystation.npz` via `s.load(...)`, re-plots with `ZENTPlot`.
-- **Required inputs**: **`mystation.npz` must already exist in the CWD**, produced by
-  running `example3-save-station.py` first (confirmed: `mystation.npz` does not exist as
-  a committed file anywhere in the repo — this is a two-step runtime dependency between
-  two scripts, not a missing repo asset). This is the only example in the folder that
-  isn't self-contained (must run `example3` first, same working directory).
-- **Outputs**: No file written; prints `s`, shows `ZENTPlot`.
-- **Dependencies**: base shakermaker only.
-
-#### `example5-exploregreen.py`
-- **Purpose**: Two things in one file: (a) a fully commented-out block mirroring an
-  `example1`-style workflow using `SCEC_LOH_3()`, left in as inactive reference code; (b)
-  the active code, which calls the low-level Fortran kernel directly
-  (`from shakermaker.core import subgreen`) — bypassing `CrustModel`/`PointSource`/
-  `ShakerMaker` entirely. Builds a 3-case perturbation study (baseline, +Δ in `sy`, +Δ in
-  `ry`) and plots all 9 raw Green's function tensor components per case on a 3×3 grid.
-- **Required inputs**: None external; crust/source/receiver arrays (`d, a, b, rho, qa,
-  qb`, etc.) hardcoded, passed positionally into `subgreen(...)`.
-- **Outputs**: No file. Only `plt.show()` at the end.
-- **Dependencies**: base shakermaker + matplotlib, numpy. Imports `SOCal_LF` and
-  `SCEC_LOH_3` but **never uses either** (both live only in the dead commented-out block).
-- ⚠️ **Open questions**:
-  1. The 29-positional-argument call to `subgreen(...)` was checked against the f2py signature in `core.pyf` and lines up correctly (the `.pyf`'s extra names — `tdata, sx, sy, rx, ry, zz, ee, nn, t0` — are `intent(out)` return values, consistent with the script unpacking `tdata, z, e, n, t0 = subgreen(...)`); this was verified by inspection only, not by executing the code.
-  2. The `for i in range(9): plt.subplot(...); plt.plot(...)` plotting block appears once correctly inside the 3-case loop, then again, verbatim, **after** the loop closes — reusing whatever `t`/`tdata`/`i` were left over from the *last* case only. This looks like a leftover/duplicate block rather than intentional; not resolved, only flagged.
-  3. `x = 7.0` is set at module level then immediately overwritten inside the loop before any use — dead code.
-  4. The low-level Fortran flags (`mb, src, rcv, stype, updn, sigma, smth, wc1, wc2, pmin, pmax, kc, taper, pf, df, lf`) have no in-script documentation of their meaning or valid ranges.
-
----
 
 ## Open Questions Appendix
 
