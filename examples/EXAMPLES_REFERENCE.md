@@ -662,10 +662,9 @@ helper anywhere in the package.
   `calsvf_tim.dat`, `logsvf.dat`. Direct inspection of `FFSP_OUTPUT/ffsp.inp` confirms
   `magnitude=6.0, nsubx nsuby = 16 8` — i.e. this checked-in directory was produced by
   `ffsp_run.py`/`ffsp_io.py`'s small config, not by `example_FFSP.ipynb`'s large config.
-  Also present, loose, directly under `examples/10_ffsp/`: `calsvf.dat`,
-  `calsvf_tim.dat`, `logsvf.dat` — these appear to be working-directory side effects the
-  Fortran kernel itself always drops in CWD, separate from the copies `write_ffsp_format`
-  places inside `FFSP_OUTPUT/`.
+  The Fortran kernel drops `calsvf.dat`, `calsvf_tim.dat` and `logsvf.dat` in the current folder
+  while it runs; the scripts run inside `_output/`, and loose copies left by notebooks run in their
+  own folder are ignored by git. The only tracked copy is the one inside `FFSP_OUTPUT/`.
 - **Dependencies**: h5py (soft-guarded), numpy.
 - ⚠️ **Open question**: `ffsp.h5` itself is not present on disk in this checkout, so the
   round-trip assertions could not be independently confirmed to currently pass without
