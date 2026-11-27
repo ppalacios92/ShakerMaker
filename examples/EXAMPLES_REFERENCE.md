@@ -1149,7 +1149,7 @@ whose saved outputs are stripped (it regenerates them).
 `examples/15_loh1_below_source/`
 
 Checks the FK engine for receivers deeper than the source (the flipped-model path of
-`subgreen.f`, `subgreen2.f`, `subrt.f`) against an SW4 finite-difference run of the SCEC LOH.1
+`subgreen.f`, `subgreen2.f`) against an SW4 finite-difference run of the SCEC LOH.1
 model with the same source and receivers: ten receivers on two verticals (10 km and 1 km from
 the epicentre), from the surface to 4 km below the 2 km deep source, compared in 0.1-1.2 Hz
 with one amplitude factor fitted at the surface. Documented in its own `README.md`.
