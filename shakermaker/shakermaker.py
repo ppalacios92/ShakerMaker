@@ -3286,6 +3286,9 @@ class ShakerMaker:
                   writer_mode='progressive',
                   tmin=0.,
                   tmax=100,
+                  stage2='time',
+                  precision='complex64',
+                  node_spectrum='truncated',
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3344,10 +3347,20 @@ class ShakerMaker:
         and get_layer); 1e-6 keeps every receiver at its own depth (the CrustModel
         default, 0.01, moves the top 10 m of a box onto the free surface). The
         crust's own value is restored at the end, so run_nearest is unchanged.
+
+        ``stage2`` (tensor scheme): 'time' (default) is stage2_tensor; 'freq' is
+        shakermaker/stage2_freq.py, the same sum in the frequency domain with every pair
+        placed by an exact phase shift, accumulated in ``precision`` ('complex64' or
+        'complex128') from node spectra ``node_spectrum`` 'truncated' (default) or
+        'direct' (faster, ~1e-4 of the peak before the first arrival; speed tests only).
         """
         from shakermaker import run_inter as _ri
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
+        if stage2 not in ('time', 'freq'):
+            raise ValueError(f"stage2 must be 'time' or 'freq', not {stage2!r}")
+        if stage2 == 'freq' and scheme != 'tensor':
+            raise ValueError("stage2='freq' needs scheme='tensor'")
         _NODE_MONITOR.start()
         core_kw = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                        pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc, verbose=verbose, debugMPI=debugMPI,
@@ -3371,7 +3384,12 @@ class ShakerMaker:
                                             src_levels=src_levels, decimate=decimate, eps_bands=eps_bands,
                                         showProgress=showProgress)
                     _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
-                if stage in (2, 'all'):
+                if stage in (2, 'all') and stage2 == 'freq':
+                    from shakermaker.stage2_freq import stage2_freq
+                    stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
+                                writer=writer, writer_mode=writer_mode, precision=precision,
+                                node_spectrum=node_spectrum, showProgress=showProgress)
+                elif stage in (2, 'all'):
                     _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                       writer=writer, writer_mode=writer_mode, showProgress=showProgress)
                 if rank == 0 and showProgress:
