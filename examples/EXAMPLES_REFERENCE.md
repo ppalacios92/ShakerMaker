@@ -49,7 +49,7 @@ run manually.
 | [15_loh1_below_source](#15-loh1-below-source) | LOH.1 with receivers above and below the source, FK vs. SW4 | No | SW4 output (included as data) | Yes (legacy path) |
 | [16_run_inter](#16-run-inter) | DRM box coherence: reused vs interpolated Green's functions | Optional | No | Yes (`run_nearest` and `run_inter`) |
 | [17_sw4_reference](#17-sw4-reference) | Six SW4 reference cases (two media, point sources and a fault) | Only to regenerate | SW4 output (included as data) | Only to regenerate |
-| [18_sw4_engines](#18-sw4-engines) | The five engines against SW4 and against the exact engine | No | Results of 17 (included as data) | No (reads stored results) |
+| [18_sw4_engines](#18-sw4-engines) | The four engines against SW4 and against the exact engine | No | Results of 17 (included as data) | No (reads stored results) |
 
 ---
 
@@ -1286,7 +1286,7 @@ its own `README.md`.
 - **`smoke_source_depth.py`**: receivers at and away from the source depth against SW4 (~3 s); the one at the
   source depth is a known open finding.
 - **`run_shakermaker.py`**: regenerates `data/sm/<case>_<engine>.npz` under MPI (`exact`, `nearest`,
-  `inter_grid`, `inter_tensor`; the tensor scheme with error band 2 Hz). SKIP without arguments.
+  `inter_tensor`; the tensor scheme with error band 2 Hz). SKIP without arguments.
 - **`make_sw4_inputs.py`**: writes the SW4 decks and the receiver and fault tables (`--write`).
 - **`notebooks/sw4_reference.ipynb`**: model, traces, agreement per band, engines against the exact reference.
 
@@ -1294,15 +1294,15 @@ its own `README.md`.
 
 `examples/18_sw4_engines/`
 
-The cases of `17_sw4_reference` with the five engines (`run`, `exact`, `nearest`, `inter_grid`,
-`inter_tensor`). `data/sm/` adds the `run` and `inter_grid` results; the rest is read from
+The cases of `17_sw4_reference` with the four engines (`run`, `exact`, `nearest`,
+`inter_tensor`). `data/sm/` adds the `run` results; the rest is read from
 `../17_sw4_reference/data/`.
 
 - **`compare.py`** (~25 s): every engine against SW4 per band (correlation with best lag, peak ratio, misfit),
   every engine against the exact one, and the difference between the two layers of the DRM box faces. Writes
   `_output/comparison_{sw4,engines,drm}.csv`. Against SW4 all engines agree at the same level (median
   correlation 1.000 in LOH.1, 0.981-0.998 in the layered crust); DRM layer difference against the exact
-  engine: `nearest` 28-77 %, `inter_tensor` 0.5-3.3 %, `inter_grid` below 1.4 %.
+  engine: `nearest` 28-77 %, `inter_tensor` 0.5-3.3 %.
 - **`notebooks/sw4_engines.ipynb`**: runs `compare.py` and plots agreement per case and engine, traces at a
   surface receiver, the DRM layer difference, agreement against depth and the cost of each engine.
 
