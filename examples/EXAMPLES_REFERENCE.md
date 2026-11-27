@@ -310,8 +310,6 @@ i.e. Stage 0/1/2) both as one convenience call (`run_nearest(stage='all')`) and 
 explicit separate calls, on identical toy models (SCEC_LOH_1 crust, 1 Gaussian source,
 36-station `SurfaceGrid`). The notebook is the pedagogical piece, proving *why* the
 method saves compute (geometric slot deduplication) using only the cheap Stage-0 output.
-`legacy_migration.py` is a fourth, structurally different script — a format-migration
-demo that is a no-op in a fresh checkout.
 
 #### `nearest_all.py`
 - **Purpose**: Smoke test of the OP pipeline in one call, `model.run_nearest(stage='all', ...)`,
@@ -332,21 +330,6 @@ demo that is a no-op in a fresh checkout.
   `out_stage_by_stage/gf_database_gf.h5` (Stage 1, asserted),
   `out_stage_by_stage/surface.h5drm` (Stage 2, asserted). This is the clearest, most
   explicit demonstration of the 3-stage file contract in the repo.
-
-#### `legacy_migration.py`
-- **Purpose**: Demonstrates `model.build_pair_to_slot_from_legacy_h5(legacy_db,
-  delta_h=..., delta_v_rec=..., delta_v_src=...)`, which migrates an older-format
-  ("JAA/PXP") GF database (expected datasets: `dh_of_pairs`, `zrec_of_pairs`,
-  `zsrc_of_pairs`, `tdata_dict`) into the OP format by adding a `pair_to_slot` index.
-- **Required inputs**: A pre-existing legacy database `legacy_gf_database.h5`, which the
-  script explicitly checks for and does **not** ship. Prints `SKIP` and exits cleanly if
-  absent — this is documented in-script behavior, not an oversight.
-- **Outputs**: None in a fresh checkout (skip path). No sample/fixture legacy database
-  exists anywhere in the repo, so this script is not runnable end-to-end as shipped.
-- **Note**: per the method's docstring in `shakermaker/shakermaker.py`,
-  `build_pair_to_slot_from_legacy_h5` writes its three new datasets (`pair_to_slot`,
-  `nstations`, `nsources`) **into the same legacy database file, in place** — after the
-  call, that same file is fully compatible with `run_fast`/`run_nearest(stage=2)`.
 
 #### `notebooks/nearest_explained.ipynb`
 - **Purpose**: Explains that in a horizontally layered crust, a Green's function depends
@@ -1338,9 +1321,6 @@ decision; 1 remains genuinely external to the repo.
 - **`pointcloud_drm.py` / `DRM/drm.py`** (04_receivers, 14_SFSI): the `x0_fem`/
   `drmbox_x0` transform values are illustrative example numbers, kept as-is — not tied to
   a specific real project.
-- **`legacy_migration.py`** (06_nearest_method): `build_pair_to_slot_from_legacy_h5`
-  writes its new datasets into the same legacy database file, in place (confirmed by the
-  method's docstring in `shakermaker/shakermaker.py`).
 - **`hdf5_writer.py`** (07_writers): `"legacy"` and `"progressive"` write the identical
   `/Data` + `/Metadata` schema — they differ only in write timing (buffered-then-flushed
   vs. streamed immediately), confirmed by reading
