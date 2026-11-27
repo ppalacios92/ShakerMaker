@@ -45,7 +45,7 @@ run manually.
 | [11_plotting](#11-plotting) | Generic plotting helpers | No | No | Partial (one notebook) |
 | [12_validation](#12-validation) | SCEC LOH.1 + LOH.3 physics benchmarks | No | Reference solutions (included) | Yes (legacy path) |
 | [13_shakermaker_sw4](#13-shakermaker-sw4) | FK vs. real SW4 run, cross-validation | Recommended | SW4 output + ObsPy (included as data) | Yes |
-| [14_SFSI](#14-sfsi) | Real-site (Samoa Beach) end-to-end case study | Yes (HPC scripts) | No | Yes |
+| [14_real_site_end_to_end](#14-real-site-end-to-end) | Real-site end-to-end case study (CRUST 1.0 → FK → response spectrum) | No | No | Yes |
 | [15_loh1_below_source](#15-loh1-below-source) | LOH.1 with receivers above and below the source, FK vs. SW4 | No | SW4 output (included as data) | Yes (legacy path) |
 | [16_run_inter](#16-run-inter) | DRM box coherence: reused vs interpolated Green's functions | Optional | No | Yes (`run_nearest` and `run_inter`) |
 | [17_sw4_reference](#17-sw4-reference) | Six SW4 reference cases (two media, point sources and a fault) | Only to regenerate | SW4 output (included as data) | Only to regenerate |
@@ -1109,99 +1109,38 @@ comparison. Well-documented via its own `README.md`.
 
 ---
 
-## 14. SFSI
+## 14. Real Site End to End
 
-`examples/14_SFSI/`
+`examples/14_real_site_end_to_end/`
 
-The most complete real-site workflow in the repo — Samoa Beach, Humboldt County, CA —
-spanning source-to-spectrum: UTM geometry → live CRUST 1.0 lookup → FK run → velocity/
-displacement/acceleration → Newmark response spectrum, fully narrated with committed
-output artifacts. Two companion HPC/SLURM scripts reuse the same source/crust to drive
-the OP pipeline into DRM-ready `.h5drm` files for OpenSees.
+The most complete real-site workflow in the repo, for a coastal site about 88 km from a deep
+point source (30 km depth), spanning source-to-spectrum: UTM geometry → live CRUST 1.0 lookup →
+FK run → velocity/displacement/acceleration → Newmark response spectrum, narrated in a notebook
+whose saved outputs are stripped (it regenerates them).
 
 #### `example_documented.ipynb`
-- **Purpose**: Defines 48 named candidate station locations in UTM 10N, converts to
-  WGS84 for an interactive `folium` sanity-check map, selects one station ("Samoa
-  Beach"), defines a point source via UTM coordinates + a Gaussian STF, builds the crust
-  from a **live CRUST 1.0 lookup** at the site's (lat, lon) via
-  `Crust1().profile_at(...)` (two alternative crust definitions — LOH.1 and a manual
-  4-layer model — are left commented out as reference, not used), runs the classic FK
-  engine with an `HDF5StationListWriter`, saves the station to `.npz` as a backup,
-  converts velocity → displacement/acceleration by hand (trapezoidal integration /
-  backward finite difference), computes an elastic pseudo-acceleration response spectrum
-  via a hand-written Newmark-β SDOF integrator (`NewmarkSpectrumAnalyzer`,
-  `@njit`-accelerated) swept over 0–5 s period.
-- **Required inputs**: None external beyond the packaged CRUST 1.0 data. Needs `folium`,
-  `pyproj` (for the UTM↔WGS84 map only, not the physics), `numba` (for the `@njit`
-  Newmark solver), `scipy.integrate.cumulative_trapezoid`. No MPI — single station,
-  `model.run(...)` (classic engine), ~14.3s per the captured log.
-- **Outputs**: `ssfi_stations.h5` (HDF5StationListWriter output, 1.4 MB, **tracked in
-  git**), `Samoa Beach.npz` (per-station backup, 4.95 MB, **tracked in git**). **No PNGs**
-  are saved to disk — every plot in this notebook uses `plt.show()` only, unlike every
-  other notebook reviewed in this document.
+- **Purpose**: Defines the site in UTM 10N, converts to WGS84 for an interactive `folium`
+  sanity-check map, builds a `Station`, defines a point source via UTM coordinates + a Gaussian
+  STF, builds the crust from a **live CRUST 1.0 lookup** at the site's (lat, lon) via
+  `Crust1().profile_at(...)` (two alternative crust definitions — LOH.1 and a manual 4-layer model
+  — are left commented out as reference, not used), runs the classic FK engine with an
+  `HDF5StationListWriter`, saves the station to `.npz` as a backup, converts velocity →
+  displacement/acceleration by hand (trapezoidal integration / backward finite difference),
+  computes an elastic pseudo-acceleration response spectrum via a hand-written Newmark-β SDOF
+  integrator (`NewmarkSpectrumAnalyzer`, `@njit`-accelerated) swept over 0–5 s period.
+- **Required inputs**: None external beyond the packaged CRUST 1.0 data. Needs `folium`, `pyproj`
+  (for the UTM↔WGS84 map only, not the physics), `numba`, `scipy.integrate.cumulative_trapezoid`.
+  No MPI — one station, `model.run(...)`.
+- **Outputs**: `ssfi_stations.h5` (HDF5StationListWriter output) and `coastal_site.npz`
+  (per-station backup), written next to the notebook and ignored by git. No PNGs are saved; every
+  plot uses `plt.show()`.
 - **Dependencies**: folium, pyproj, numba, scipy.
 - ⚠️ **Open questions**:
-  1. The interactive `folium.Map` cell output cannot be statically verified (Leaflet maps have no static image capture in notebook JSON).
-  2. The Newmark spectrum implementation is presented with no comparison to a reference/known solution anywhere in this notebook — unlike `12_validation/`, there is no ground-truth check here; it is a worked example, not a validation.
-  3. `M0=(1e18/5e14/20)=100.0` and source depth `z=30` km are specific to this case study with no stated justification in the markdown (unlike the LOH.1 notebooks' `M0`, which is the SCEC-prescribed value) — if there is a real earthquake/scenario behind these numbers, it is not stated in-notebook.
-
-#### `DRM/drm.py`
-- **Purpose**: HPC/SLURM production script — takes the same Samoa Beach source/crust
-  (copy-pasted from the notebook, including the same commented-out alternative crust
-  options) but replaces the single surface station with a `PointCloudDRMReceiver` built
-  from an external FEM node file (`drm_nodes.txt`, 9864 nodes, tab-separated
-  `Node_ID X Y Z Type`, FEM-local meters), and runs the full OP pipeline
-  (`model.run_nearest(stage='all', ...)`), producing an `.h5drm` for OpenSees via
-  `DRMHDF5StationListWriter`.
-- **Required inputs**: `drm_nodes.txt` in the same directory (present, tracked, 9864 data
-  rows). Must be launched under MPI — the accompanying `run.sh` is a SLURM batch script
-  requesting **5 nodes × 16 tasks/node = 80 MPI ranks**, activating a venv at
-  a user-specific virtual environment and invoking `mpirun <venv>/bin/python -s drm.py`
-  — **hardcoded to one machine, not portable as-is.**
-  `HDF5_USE_FILE_LOCKING=FALSE` is set, consistent with the OP-pipeline HDF5 gotchas
-  documented in the shakemaker-skill.
-- **Outputs**: `ssfi_gf.h5` (+ implied `_map.h5`/`_gf.h5` pair per OP convention) and
-  `ssfi_h5drm.h5drm`. Neither file is present in this repo checkout, but the script
-  **has been run to completion** (confirmed) on the cluster — outputs simply weren't
-  committed here.
-- **Dependencies**: `mpi4py` (implicit via the OP pipeline),
-  `shakermaker.sl_extensions.PointCloudDRMReceiver`,
-  `shakermaker.slw_extensions.DRMHDF5StationListWriter`.
-- ⚠️ **Likely bug, not yet fixed**: the constant `_m = 0.001/1e12` is used to derive the
-  OP nearest-method tolerances `delta_h = delta_v_rec = delta_v_src = 2.5*_m = 2.5e-15`
-  (km). Compare against the working reference example `examples/08_drm/drm_loh1.py`,
-  which correctly defines `_m = 0.001` (1 metre expressed in km) and uses physically
-  meaningful tolerances (`delta_h=40*_m`=40m, `delta_v_rec=5*_m`=5m,
-  `delta_v_src=200*_m`=200m). This script's extra `/1e12` factor produces a tolerance
-  many orders of magnitude smaller than floating-point precision at km scale — almost
-  certainly an unintended typo/leftover, not a deliberate value. Flagged here for
-  awareness; not corrected in the source, since that would require your sign-off.
-
-#### `DRM/run.sh`
-- SLURM launcher for `drm.py`: 5 nodes × 16 tasks, hardcoded venv/mount paths (see above).
-
-#### `Surface/surface_SSFI.py`
-- **Purpose**: Same Samoa Beach source+crust as `drm.py`, but the receiver is a
-  `SurfaceGrid` (`Lx=Ly=100 m, Lz=10 m, dx=10 m` → `nx=ny=nz=10`, `mode='plane'`,
-  `plane_z=0.0`) instead of an imported FEM point cloud — i.e. a synthetic free-field
-  surface-motion grid rather than DRM boundary motions tied to a specific FEM mesh.
-- **Required inputs**: No external file (grid generated in-code). Same SLURM launch
-  pattern as `drm.py` (`Surface/run.sh`, identical 5-node/16-task/hardcoded-path
-  structure). **The job name in `run.sh` is copy-pasted from the DRM script's job name**
-  (`run_drm_SSFI`), not renamed for the Surface case — likely a leftover from duplicating
-  the run script.
-- **Outputs**: `ssfi_gf_surface.h5` and `ssfi_h5drm_surface.h5drm` — not present in this
-  repo checkout, but this script **has been run to completion** (confirmed), same as
-  `drm.py`.
-- **Dependencies**: `shakermaker.sl_extensions.SurfaceGrid`,
-  `shakermaker.slw_extensions.DRMHDF5StationListWriter`.
-- ⚠️ **Likely bug, not yet fixed**: same unexplained `_m`/`delta_h` constant as `drm.py`
-  (identical code block, copy-pasted) — see the note under `DRM/drm.py` above.
-- **Note on the `SurfaceGrid` + `DRMHDF5StationListWriter` pairing**: intentional and
-  temporary. This is not meant to be a genuine DRM boundary (which normally needs a
-  closed box, not a single plane) — the `.h5drm` container format is used here only so
-  the output can be read by the separate `ShakerMakerResults` tool. In principle this
-  should just be a plain `.h5` file; the writer choice is expected to be revisited later.
+  1. The interactive `folium.Map` cell output cannot be statically verified.
+  2. The Newmark spectrum has no comparison to a reference solution; it is a worked example, not
+     a validation.
+  3. `M0=(1e18/5e14/20)=100.0` and source depth `z=30` km have no stated justification in the
+     markdown.
 
 ---
 
@@ -1317,7 +1256,7 @@ decision; 1 remains genuinely external to the repo.
 - **`crust1_sites.py`** (01_crustmodel): the single-site-only second half is intentional
   — a deliberate two-part structure (quick multi-site loop, then a full-API deep-dive on
   one site).
-- **`pointcloud_drm.py` / `DRM/drm.py`** (04_receivers, 14_SFSI): the `x0_fem`/
+- **`pointcloud_drm.py`** (04_receivers): the `x0_fem`/
   `drmbox_x0` transform values are illustrative example numbers, kept as-is — not tied to
   a specific real project.
 - **`hdf5_writer.py`** (07_writers): `"legacy"` and `"progressive"` write the identical
@@ -1349,16 +1288,6 @@ decision; 1 remains genuinely external to the repo.
 - **`check_parameters`-warns-then-runs-anyway pattern** (12_validation, multiple
   notebooks): confirmed by design — the method's own docstring states it separates "hard
   checks" from "recommended changes" and never blocks execution.
-- **`_m = 0.001/1e12`** in `DRM/drm.py` and `Surface/surface_SSFI.py` (14_SFSI): compared
-  against the correct working pattern in `examples/08_drm/drm_loh1.py` (`_m = 0.001` = 1
-  metre in km, with physically meaningful tolerances like `delta_h=40*_m`=40m), the SFSI
-  scripts' extra `/1e12` factor produces an effectively-zero, physically meaningless
-  tolerance (`2.5e-15` km). **Flagged as a likely bug** in those two scripts — not
-  corrected in the source, since fixing it would need your sign-off.
-- **`Surface/surface_SSFI.py`**'s `SurfaceGrid` + `DRMHDF5StationListWriter` pairing
-  (14_SFSI): intentional and temporary — the `.h5drm` container is used only so
-  `ShakerMakerResults` can read the output; this isn't meant to be a real DRM boundary,
-  and is expected to become a plain `.h5` file later.
 - **Missing output directories** across `06_nearest_method`, `07_writers`,
   `09_sw4_export`: `.gitignore` confirms `*.h5drm` and `examples/**/drm_*_output/` are
   deliberately excluded ("regenerate by running the examples"). Plain `*.h5` files and
