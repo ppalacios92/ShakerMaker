@@ -366,7 +366,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     # receivers interleaved by level among the ranks; every rank sums all sources for its own
     own = owned_receivers(r_lev, rank, nprocs)
     n_own = len(own)
-    if stage2_plan.get("receivers_per_proc", nsta) < -(-nsta // nprocs):
+    if min(stage2_plan.get("receivers_per_proc", nsta), stage2_plan.get("receiver_block", nsta)) < -(-nsta // nprocs):
         raise ValueError("the plan splits the receivers of a process in blocks; stage2='freq' holds all of them")
     ckpt_every = int(np.ceil(stage2_plan.get("checkpoint_fraction", CHECKPOINT_FRACTION) * nsrc))
     # plan["writer"]["partial_files"] is not used yet: rank 0 writes every receiver
