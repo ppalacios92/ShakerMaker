@@ -87,7 +87,10 @@ shakermaker/
    4-point Lagrange weights in reduced time. **Use it for DRM boxes** and any
    dense receiver set whose neighbour differences matter: reuse by slot
    (tier 2) leaves a staircase across a DRM box that becomes spurious
-   high-frequency input. See `13_run_inter.md`.
+   high-frequency input. See `13_run_inter.md`. Stage 2 has two engines:
+   `stage2='time'` (default, `run_inter_tensor.stage2_tensor`) and the opt-in
+   `stage2='freq'` (`stage2_freq.stage2_freq`: exact placement, receivers owned
+   per MPI rank, `resume`, several ruptures in one pass with `ruptures=`).
 4. **Raw kernel** — `shakermaker.core.subgreen(...)` directly, bypassing
    the whole object model. Only for exploring the FK kernel itself
    (`examples/05_engine_direct/core_subgreen.py`,
