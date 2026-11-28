@@ -68,7 +68,8 @@ pip install -r requirements-dev.txt
 `setup.py` declares `numpy>=2.0`, `scipy`, `h5py` and `numba` as requirements and
 `mpi4py` (`mpi`), `psutil` (`perf`), `hdf5plugin` (`compression`) and `matplotlib` +
 `pandas` (`plot`) as extras. `shakermaker.sl_extensions` imports `pandas`
-unconditionally, so it is needed even for a minimal install.
+unconditionally, so it is needed even for a minimal install, and the Stage 2
+kernels of `run_inter` use `numba`.
 
 !!! note "Why numpy 2, and not 1.x any more"
     Earlier versions of this guide asked for NumPy 1.x because `setup.py` used
@@ -149,11 +150,11 @@ If both print cleanly, the Fortran extensions loaded.
 ### 7. Run with MPI
 
 ```bash
-mpirun -np 4 python examples/06_nearest_method/nearest_all.py
+mpirun -np 4 python -m tests.engine.mpi_run_inter_tensor     # from the repository root, ~40 s
 ```
 
 One MPI rank per CPU core (the FK kernel is single-threaded within a rank, see
-[the pipeline](running.md#the-op-pipeline-run_nearest)).
+[`run_inter`](running.md#many-receivers-run_inter)).
 
 ### 8. Optional: GPU backend of `run_inter`
 

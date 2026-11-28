@@ -19,7 +19,7 @@ at the end. Nothing in this document is inferred or invented to fill those gaps.
 `examples/run_all_smoke.py` walks every `.py` file under `examples/` (skipping any `notebooks/` directory, and any generated `_*` output directory) and runs each as a
 subprocess, classifying it PASS / SKIP (if `"SKIP"` appears in stdout/stderr — the pattern
 every gracefully-degrading script in this repo uses) / FAIL. `12_validation/` is skipped
-unless `--full` is passed, because it runs a full (non-OP) FK synthesis and is slow.
+unless `--full` is passed, because it runs a full pair-by-pair `run()` FK synthesis and is slow.
 `13_shakermaker_sw4/` runs only with `--full`, under the MPI launcher (`--np`, default 6; `SM_MPIRUN`
 selects the launcher, e.g. `srun` inside a Slurm job). `--mpi N` also runs every MPI test
 `tests/*/mpi_*.py` with N ranks, and `--pytest` the unit tests.
@@ -36,20 +36,19 @@ run manually.
 | [02_sources](#02-sources) | Point sources, finite-fault subfault grids | No | No | No |
 | [03_stf](#03-source-time-functions) | The 5 STF classes | No | No | No |
 | [04_receivers](#04-receivers) | Station/DRMBox/SurfaceGrid/PointCloud layouts | No | 1 fixture file (included) | No |
-| [05_engine_direct](#05-engine-direct) | Raw Fortran kernel → legacy `.run()` | No | No | Yes (legacy path) |
-| [06_nearest_method](#06-nearest-method) | OP pipeline (Stage 0/1/2) | No | Optional legacy DB (not included) | Yes (OP path) |
-| [07_writers](#07-writers) | HDF5 / DRM / native `.npz` persistence | No | No | Yes (legacy path) |
-| [08_drm](#08-drm) | Domain Reduction Method end-to-end | Yes (`drm_loh1.py`) | No | Yes |
+| [05_engine_direct](#05-engine-direct) | Raw Fortran kernel → `.run()` | No | No | Yes (`run`) |
+| [07_writers](#07-writers) | HDF5 / DRM / native `.npz` persistence | No | No | Yes (`run`) |
+| [08_drm](#08-drm) | Domain Reduction Method end-to-end | Yes (`drm_loh1.py`) | No | Yes (`run_inter` in `drm_loh1.py`) |
 | [09_sw4_export](#09-sw4-export) | Export to SW4, round-trip back to `.h5drm` | No | **Yes — SW4 itself, run externally** | No (export only) |
 | [10_ffsp](#10-ffsp) | Stochastic finite-fault source (FFSP) | No | No | Optional (one notebook) |
 | [11_plotting](#11-plotting) | Generic plotting helpers | No | No | Partial (one notebook) |
-| [12_validation](#12-validation) | SCEC LOH.1 + LOH.3 physics benchmarks | No | Reference solutions (included) | Yes (legacy path) |
+| [12_validation](#12-validation) | SCEC LOH.1 + LOH.3 physics benchmarks | No | Reference solutions (included) | Yes (`run`) |
 | [13_shakermaker_sw4](#13-shakermaker-sw4) | FK vs. real SW4 run, cross-validation | Recommended | SW4 output + ObsPy (included as data) | Yes |
 | [14_real_site_end_to_end](#14-real-site-end-to-end) | Real-site end-to-end case study (CRUST 1.0 → FK → response spectrum) | No | No | Yes |
-| [15_loh1_below_source](#15-loh1-below-source) | LOH.1 with receivers above and below the source, FK vs. SW4 | No | SW4 output (included as data) | Yes (legacy path) |
-| [16_run_inter](#16-run-inter) | DRM box coherence: reused vs interpolated Green's functions | Optional | No | Yes (`run_nearest` and `run_inter`) |
+| [15_loh1_below_source](#15-loh1-below-source) | LOH.1 with receivers above and below the source, FK vs. SW4 | No | SW4 output (included as data) | Yes (`run`) |
+| [16_run_inter](#16-run-inter) | DRM box coherence: interpolated Green's functions against the exact engine | Optional | No | Yes (`run_inter` and `run`) |
 | [17_sw4_reference](#17-sw4-reference) | Six SW4 reference cases (two media, point sources and a fault) | Only to regenerate | SW4 output (included as data) | Only to regenerate |
-| [18_sw4_engines](#18-sw4-engines) | The four engines against SW4 and against the exact engine | No | Results of 17 (included as data) | No (reads stored results) |
+| [18_sw4_engines](#18-sw4-engines) | `run`, the stored exact reference and `run_inter` against SW4 and against each other | No | Results of 17 (included as data) | No (reads stored results) |
 
 ---
 
@@ -244,7 +243,7 @@ small (≤50 stations) for fast smoke-testing. One real external input file
   error, just incomplete coverage relative to the `.py` smoke tests.
 
 **Cross-cutting note for this folder set (01–04)**: none of these 16 files invoke
-`mpi4py`, `numba`, or `h5py`, and none call `ShakerMaker(...).run()`/`run_nearest()` — they
+`mpi4py`, `numba`, or `h5py`, and none call `ShakerMaker(...).run()`/`run_inter()` — they
 are all pre-engine, object-construction-and-visualization examples. Every `.py` script
 ends in `assert ...; print("PASS")`, consistent with being part of the smoke suite.
 
@@ -255,8 +254,8 @@ ends in `assert ...; print("PASS")`, consistent with being part of the smoke sui
 `examples/05_engine_direct/`
 
 Introduces the lowest-level entry points to the FK engine, from the raw Fortran kernel
-(`subgreen`) up through the direct/legacy `model.run()` path (no OP/nearest optimization,
-no MPI). Everything is self-contained, centered on the SCEC LOH.1 canonical benchmark
+(`subgreen`) up through the direct `model.run()` path (exact, pair by pair, no Green's
+function database, no MPI). Everything is self-contained, centered on the SCEC LOH.1 canonical benchmark
 crust. The notebook is the real tutorial; the three `.py` files are minimal PASS/FAIL
 smoke tests of the same three levels.
 
@@ -298,60 +297,6 @@ smoke tests of the same three levels.
   `source_geometry.png`, `source_stf.png`, `engine_direct_s1.png` (final 3-component
   Z/E/N response of station `s1`).
 - **Dependencies**: matplotlib, `shakermaker.tools.plotting` (`ZENTPlot`, `SourcePlot`).
-
----
-
-## 06. Nearest Method
-
-`examples/06_nearest_method/`
-
-Documents the 3-stage OP/"nearest" pipeline (`gen_pairs` → `compute_gf` → `run_fast`,
-i.e. Stage 0/1/2) both as one convenience call (`run_nearest(stage='all')`) and as
-explicit separate calls, on identical toy models (SCEC_LOH_1 crust, 1 Gaussian source,
-36-station `SurfaceGrid`). The notebook is the pedagogical piece, proving *why* the
-method saves compute (geometric slot deduplication) using only the cheap Stage-0 output.
-
-#### `nearest_all.py`
-- **Purpose**: Smoke test of the OP pipeline in one call, `model.run_nearest(stage='all', ...)`,
-  writing through `DRMHDF5StationListWriter`.
-- **Outputs**: `out_nearest_all/gf_database_map.h5` + `out_nearest_all/gf_database_gf.h5`
-  (Stage 0/1 database, root name passed and suffixed by the engine) and
-  `out_nearest_all/surface.h5drm` (DRM writer output). Asserts only `h5drm_output` exists
-  (not the two `_map.h5`/`_gf.h5` intermediates, unlike `stage_by_stage.py` below).
-- **Dependencies**: `shakermaker.slw_extensions.DRMHDF5StationListWriter`,
-  `shakermaker.sl_extensions.SurfaceGrid`.
-
-#### `stage_by_stage.py`
-- **Purpose**: Same model as `nearest_all.py`, but runs the pipeline manually:
-  `model.gen_pairs(...)` (Stage 0, geometry only) → `model.compute_gf(...)` (Stage 1, FK
-  evaluation per unique slot) → `model.run_fast(...)` (Stage 2, per-station
-  convolution/assembly using precomputed GFs).
-- **Outputs**: `out_stage_by_stage/gf_database_map.h5` (Stage 0, asserted),
-  `out_stage_by_stage/gf_database_gf.h5` (Stage 1, asserted),
-  `out_stage_by_stage/surface.h5drm` (Stage 2, asserted). This is the clearest, most
-  explicit demonstration of the 3-stage file contract in the repo.
-
-#### `notebooks/nearest_explained.ipynb`
-- **Purpose**: Explains that in a horizontally layered crust, a Green's function depends
-  only on `(d_h, z_src, z_rec)`, so geometrically-equivalent (source, receiver) pairs
-  (within tolerances `delta_h`, `delta_v_src`, `delta_v_rec`) can share one computed GF
-  ("slot"). Runs **only Stage 0** (`gen_pairs`) on the same 36-receiver `SurfaceGrid`,
-  then visualizes which receivers got a freshly-computed slot vs. reused one.
-- **Outputs** (confirmed present): the 4 standard preview plots (`crust_layers.png`,
-  `crust_velocity_profile.png`, `source_geometry.png`, `source_stf.png`) plus
-  `nearest_calc_vs_reuse.png` — a scatter of all 36 receivers colored orange
-  ("computed fresh") vs. blue ("reused"), source epicenter marked with a red star, title
-  reporting fresh/reused/total counts.
-- **Documents the `<base>_map.h5` schema explicitly**: datasets `pair_to_slot
-  (nstations*nsources,)`, `pairs_to_compute (n_slots,2)`, `dh_of_pairs`, `dv_of_pairs`,
-  `zrec_of_pairs`, `zsrc_of_pairs`, plus scalars `delta_h`, `delta_v_rec`, `delta_v_src`,
-  `nstations`, `nsources`.
-- **Dependencies**: h5py, numpy, matplotlib.
-- ⚠️ **Open question**: the output directories referenced by these scripts
-  (`out_nearest_all/`, `out_stage_by_stage/`, `out_nearest_explained/`) are not present in
-  the current repo tree. Not confirmed whether this is because they're `.gitignore`d
-  runtime artifacts (most likely) or simply never committed — `.gitignore` content for
-  these specific patterns was not checked.
 
 ---
 
@@ -426,9 +371,9 @@ introspection, and the native `.npz` single-station save/load path.
   not the data" pattern seen across most notebooks in this repo).
 - **Dependencies**: h5py, numpy, matplotlib.
 
-**Cross-cutting note**: several output files/dirs referenced by scripts in `06_` and `07_`
-are not present in the repo tree (`out_nearest_all/`, `out_stage_by_stage/`,
-`hdf5_writer_legacy.h5`, `hdf5_writer_progressive.h5`, `sta.npz`). Most likely these are
+**Cross-cutting note**: several output files referenced by scripts in `07_`
+are not present in the repo tree (`hdf5_writer_legacy.h5`, `hdf5_writer_progressive.h5`,
+`sta.npz`). Most likely these are
 gitignored run artifacts generated on first run, consistent with the general "commit the
 plots, not the data" pattern — but `.gitignore` content was not checked to confirm this
 for every specific filename.
@@ -441,12 +386,13 @@ for every specific filename.
 
 Demonstrates the DRM (Domain Reduction Method) receiver workflow end-to-end: building
 `DRMBox`/`SurfaceGrid` receivers, exporting pure geometry with no FK run for fast
-inspection, running the full OP pipeline through MPI to produce real `.h5drm` motions for
+inspection, running `run_inter` through MPI to produce real `.h5drm` motions for
 named stations, and a lightweight direct-vs-DRM sanity check.
 
 #### `drm_loh1.py`
-- **Purpose**: Runs the SCEC LOH.1 point-source model through the full OP pipeline
-  (`run_nearest(stage='all')`) with `DRMBox` receivers at named station locations,
+- **Purpose**: Runs the SCEC LOH.1 point-source model through `run_inter(stage='all',
+  f_err=10.0, freq_cut=25.0, dh_min=0.040, ...)` (receiver depths exact) with `DRMBox`
+  receivers at named station locations,
   writing `.h5drm` via `DRMHDF5StationListWriter` in `progressive` mode.
   It is the script that exposed the `/DRM_QA_Data` horizontal-component NaN at station
   `Centro` (zero epicentral distance), fixed in `subfk.f` by commit `2a83ca6`.
@@ -455,12 +401,11 @@ named stations, and a lightweight direct-vs-DRM sanity check.
   (`utmx`/`utmy` for `Centro` and `s1`) are all inline. User-editable:
   `selected_stations` (currently `['Centro']`), DRM box geometry (`Lx_drm/Ly_drm/Lz_drm/
   dx_drm` in km), run parameters (`dt=0.005, nfft=4096, dk=0.1, tb=20, tmax=12`), and
-  nearest-method tolerances (`delta_h, delta_v_rec, delta_v_src, npairs_max`).
+  `run_inter` parameters (`f_err`, `freq_cut = 2.5 * f_err`, `dh_min`).
 - **Outputs**: per selected station, under `./drm_loh1_output/`: `drm_{name}_sta{idx}.h5drm`
   and `gf_db_{name}_sta{idx}_map.h5` + `gf_db_{name}_sta{idx}_gf.h5`. Console prints box
   geometry, node count, distance from source per station.
-- **Dependencies**: `mpi4py`, numpy; the OP pipeline internally may use `numba` if
-  installed.
+- **Dependencies**: `mpi4py`, numpy; `run_inter` Stage 2 uses `numba` if installed.
 - **Note**: `drm_loh1_output/` matches the `.gitignore` pattern
   `examples/**/drm_*_output/` — it is **not tracked by git**, and its git log is empty.
   The `drm_s1_sta1.h5drm`/`gf_db_s1_sta1_{gf,map}.h5` files sitting there locally don't
@@ -676,7 +621,7 @@ helper anywhere in the package.
   alternative is present but inactive), inspects it with histogram/spatial/quality/
   temporal/spectral plots, hand-builds a `FaultSource` from `get_subfaults()` using a
   **custom local `srf2()` function** (not `shakermaker.stf_extensions.SRF2`), runs a full
-  `ShakerMaker.run()` (legacy path) against a single station, and post-processes
+  `ShakerMaker.run()` against a single station, and post-processes
   velocity → displacement/acceleration by hand.
 - **Required inputs**: 3-layer `CrustModel`. `FFSPSource` with `magnitude=6.5,
   nsubx=256, nsuby=128, id_ran1=1, id_ran2=1`, no `output_name` passed (falls back to the
@@ -811,12 +756,12 @@ comparing ShakerMaker's FK output against a semi-analytical reference solution
 ("Prose") via component-wise cross-correlation (pass threshold 0.9). Contains a runnable
 script pair (`LOH1.py` → `LOH1_check.py`, sequentially dependent) plus three notebooks of
 increasing depth. This is the "slow" directory in the smoke runner (`SLOW_DIRS`,
-skipped unless `--full`) because `LOH1.py` runs a full, non-OP FK synthesis — the
+skipped unless `--full`) because `LOH1.py` runs a full pair-by-pair FK synthesis — the
 correlation check itself is cheap.
 
 #### `LOH1.py`
 - **Purpose**: Runs the SCEC LOH.1 benchmark (buried double-couple source, single
-  surface receiver at (6,8,0) km) via the classic FK engine (`model.run(...)`, not OP),
+  surface receiver at (6,8,0) km) via the exact FK engine (`model.run(...)`),
   saves the response.
 - **Required inputs**: None — all hardcoded (`dt=0.025, nfft=4096, dk=0.1, tb=1000,
   tmax=nfft*dt=102.4`). No MPI (single station, serial). Must be run with CWD =
@@ -1194,13 +1139,12 @@ with one amplitude factor fitted at the surface. Documented in its own `README.m
 `examples/16_run_inter/`
 
 - **`drm_coherence.py`**: a 531-node DRM box (2.5 m elements) driven by a 2 x 2 patch of point
-  sources at ~2 km in a 4-layer crust; runs a reference (`run_nearest` with 1 cm tolerances and
-  one wavenumber step per pair of depths), `run_nearest` with reuse tolerances (40 m / 5 m /
-  200 m) and `run_inter(scheme='tensor')` (10 Hz band). Prints, per band, the median error of the
-  difference between interior and nearest exterior nodes against the reference (reuse 35-50 %,
-  `run_inter` 0.1-0.4 %), writes `run_inter_drm_coherence.png` and prints PASS. ~10 min on one
-  process (the reference dominates), ~3 min with 4 MPI processes.
-- **`notebooks/run_inter_drm_coherence.ipynb`**: runs the same three engines (imports
+  sources at ~2 km in a 4-layer crust; runs the exact reference `run()` (one Green's function
+  per pair) and `run_inter(scheme='tensor')` (10 Hz band). Prints, per band, the median error of
+  the difference between interior and nearest exterior nodes against the reference, writes
+  `run_inter_drm_coherence.png` and prints PASS. The reference dominates the runtime; MPI
+  shortens it.
+- **`notebooks/run_inter_drm_coherence.ipynb`**: runs the same two engines (imports
   `drm_coherence.py`, ~10 min) and shows the model and the box, the error of the layer
   difference per band, the traces of one pair of nodes and the spectrum of the error.
   Outputs (tracked): `model_and_box.png`, `layer_difference_error.png`, `node_pair.png`,
@@ -1219,12 +1163,13 @@ its own `README.md`.
 
 - **`smoke_vs_sw4.py`**: LOH.1 point source, 10 receivers, `run()` against the stored SW4 in 0.1-2 Hz with
   absolute amplitudes (~6 s); fails below correlation 0.99 or outside peak ratio 0.97-1.03.
-- **`smoke_engines.py`**: small DRM box, `nearest` and both `run_inter` schemes against the exact reference
-  (~21 s).
+- **`smoke_engines.py`**: small DRM box, `run_inter(scheme='tensor')` against the exact `run()` (~25 s).
 - **`smoke_source_depth.py`**: receivers at and away from the source depth against SW4 (~3 s); the one at the
   source depth is a known open finding.
-- **`run_shakermaker.py`**: regenerates `data/sm/<case>_<engine>.npz` under MPI (`exact`, `nearest`,
-  `inter_tensor`; the tensor scheme with error band 2 Hz). SKIP without arguments.
+- **`run_shakermaker.py`**: regenerates `data/sm/<case>_<engine>.npz` under MPI (`run`,
+  `inter_tensor`; the tensor scheme with error band 2 Hz). SKIP without arguments. The stored
+  `data/sm/*_exact.npz` stay: they are the exact reference with one wavenumber step per pair of
+  depths, made with ShakerMaker 2.1.
 - **`make_sw4_inputs.py`**: writes the SW4 decks and the receiver and fault tables (`--write`).
 - **`notebooks/sw4_reference.ipynb`**: model, traces, agreement per band, engines against the exact reference.
 
@@ -1232,15 +1177,15 @@ its own `README.md`.
 
 `examples/18_sw4_engines/`
 
-The cases of `17_sw4_reference` with the four engines (`run`, `exact`, `nearest`,
-`inter_tensor`). `data/sm/` adds the `run` results; the rest is read from
+The cases of `17_sw4_reference` with three engines (`run`, `exact` — the stored 2.1 reference —
+and `inter_tensor`). `data/sm/` adds the `run` results; the rest is read from
 `../17_sw4_reference/data/`.
 
 - **`compare.py`** (~25 s): every engine against SW4 per band (correlation with best lag, peak ratio, misfit),
   every engine against the exact one, and the difference between the two layers of the DRM box faces. Writes
   `_output/comparison_{sw4,engines,drm}.csv`. Against SW4 all engines agree at the same level (median
-  correlation 1.000 in LOH.1, 0.981-0.998 in the layered crust); DRM layer difference against the exact
-  engine: `nearest` 28-77 %, `inter_tensor` 0.5-3.3 %.
+  correlation 1.000 in LOH.1, 0.980-0.998 in the layered crust); DRM layer difference against the exact
+  engine: `inter_tensor` 0.5-3.3 %.
 - **`notebooks/sw4_engines.ipynb`**: runs `compare.py` and plots agreement per case and engine, traces at a
   surface receiver, the DRM layer difference, agreement against depth and the cost of each engine.
 
@@ -1276,7 +1221,7 @@ decision; 1 remains genuinely external to the repo.
 - **`MINSLIP = 1.9217`** (`example_FFSP.ipynb`, 10_ffsp): a practical runtime limiter, not
   a physically-derived value — it keeps only a small subset of the highest-slip subfaults
   so the manual FFSP→`FaultSource` bridge doesn't have to run all 256×128 subfaults
-  through the legacy engine.
+  through the exact `run()`.
 - **Stale `example8_ffsp.py` comment** (`ffsp_run.py`/`ffsp_io.py`, 10_ffsp): confirmed
   stale — git history shows the pre-reorganization flat layout had
   `examples/example7_ffsp.py` (not `example8`) as the FFSP example.
@@ -1288,8 +1233,7 @@ decision; 1 remains genuinely external to the repo.
 - **`check_parameters`-warns-then-runs-anyway pattern** (12_validation, multiple
   notebooks): confirmed by design — the method's own docstring states it separates "hard
   checks" from "recommended changes" and never blocks execution.
-- **Missing output directories** across `06_nearest_method`, `07_writers`,
-  `09_sw4_export`: `.gitignore` confirms `*.h5drm` and `examples/**/drm_*_output/` are
+- **Missing output directories** across `07_writers`, `09_sw4_export`: `.gitignore` confirms `*.h5drm` and `examples/**/drm_*_output/` are
   deliberately excluded ("regenerate by running the examples"). Plain `*.h5` files and
   `_sw4_out*/` directories are **not** covered by any gitignore rule, though — their
   absence just means those specific runs were never generated/committed in this
