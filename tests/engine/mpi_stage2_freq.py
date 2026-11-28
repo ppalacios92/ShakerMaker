@@ -14,7 +14,9 @@ On the B21 X5 database (built once by all ranks):
    resume=True: the same output as the clean run, and the checkpoint folder removed;
 4. three ruptures in one pass with all ranks against three separate passes of rank 0
    alone (1e-12 in complex128, 1e-6 in complex64), and the same stop and resume with
-   the three ruptures.
+   the three ruptures;
+5. SM_STAGE2=freq in the environment and no stage2 argument: the plan picks the
+   frequency Stage 2 and the output equals the explicit stage2='freq' run.
 """
 
 import os
@@ -199,6 +201,20 @@ def main():
         detail = f"stopped {stopped}, rel {err:.2e}, folder removed {gone}"
     check("3 ruptures: checkpoint and resume", comm.bcast(good if rank == 0 else None, root=0),
           detail if rank == 0 else "")
+
+    # 5. the plan obeys SM_STAGE2
+    os.environ["SM_STAGE2"] = "freq"
+    try:
+        w = _Ordered(out)
+        comm.Barrier()
+        _model().run_inter(stage=2, h5_database_name=db, writer=w, **RUN)
+        comm.Barrier()
+    finally:
+        del os.environ["SM_STAGE2"]
+    if rank == 0:
+        err = _rel(w, clean["complex64"])
+    check("SM_STAGE2=freq equals stage2='freq'", comm.bcast(err == 0.0 if rank == 0 else None, root=0),
+          f"rel {err:.2e}" if rank == 0 else "")
 
     if rank == 0:
         shutil.rmtree(work, ignore_errors=True)
