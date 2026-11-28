@@ -229,6 +229,8 @@ with runs made before this change.
   see `docs/web/guides/performance.md`, "Sum over wavenumber as a matrix
   product"). This holds for `compute_gf` (`run_nearest`) and `run_inter`
   alike: do not mix databases built with the two cores in one campaign.
+  The GF file carries `attrs['gf_db_version']` = 2 since then (missing =
+  version 1); Stage 2 reads both.
 - **Stage 2 needs Stage 0's `/pair_to_slot`** to already exist in the
   `_map.h5` file — running `run_fast`/`run_nearest(stage=2)` cold, without
   ever running Stage 0, will fail.
