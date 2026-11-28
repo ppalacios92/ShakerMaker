@@ -197,18 +197,20 @@ try {
 Print-Header "STEP 4 - Update Config File"
 # ==============================================================================
 
-# Write SHAKERMAKER_SOURCE back to cfg so build script picks it up
-$cfgPath    = "$PSScriptRoot\shakermaker.cfg"
-$cfgContent = Get-Content $cfgPath
+# Write SHAKERMAKER_SOURCE to shakermaker.local.cfg (ignored by git) so the
+# build script picks it up without modifying the tracked template
+$cfgPath    = "$PSScriptRoot\shakermaker.local.cfg"
+$cfgContent = @()
+if (Test-Path $cfgPath) { $cfgContent = @(Get-Content $cfgPath) }
 
 # Remove existing SHAKERMAKER_SOURCE lines (commented or not)
-$cfgContent = $cfgContent | Where-Object { $_ -notmatch "^\s*#?\s*SHAKERMAKER_SOURCE\s*=" }
+$cfgContent = @($cfgContent | Where-Object { $_ -notmatch "^\s*#?\s*SHAKERMAKER_SOURCE\s*=" })
 
 # Append the validated value
 $cfgContent += "SHAKERMAKER_SOURCE = $sourcePath"
 $cfgContent | Set-Content $cfgPath
 
-Print-OK "SHAKERMAKER_SOURCE saved to shakermaker.cfg"
+Print-OK "SHAKERMAKER_SOURCE saved to shakermaker.local.cfg"
 Log "[OK] Config updated with SHAKERMAKER_SOURCE = $sourcePath"
 
 # ==============================================================================
