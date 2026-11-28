@@ -3290,6 +3290,7 @@ class ShakerMaker:
                   precision='complex64',
                   node_spectrum='truncated',
                   resume=False,
+                  ruptures=None,
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3357,6 +3358,10 @@ class ShakerMaker:
         With 'freq' every process owns a share of the receivers and sums all sources for
         them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
         sources, and ``resume=True`` continues an interrupted Stage 2 from there.
+        ``ruptures`` (``stage=2``, ``stage2='freq'``): a list of ``(FaultSource, writer)``
+        summed in one pass over the database, in place of the model's source and
+        ``writer``; every rupture has the point sources of the model at the same
+        positions, with its own mechanism, rupture time and source time function.
         """
         from shakermaker import run_inter as _ri
         if h5_database_name is None:
@@ -3367,6 +3372,13 @@ class ShakerMaker:
             raise ValueError("stage2='freq' needs scheme='tensor'")
         if resume and stage2 != 'freq':
             raise ValueError("resume needs stage2='freq'")
+        if ruptures is not None:
+            if stage2 != 'freq' or stage != 2:
+                raise ValueError("ruptures needs stage=2 and stage2='freq'")
+            if writer is not None:
+                raise ValueError("ruptures carry their own writers: pass writer=None")
+            if len(ruptures) == 0:
+                raise ValueError("ruptures is empty")
         _NODE_MONITOR.start()
         core_kw = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                        pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc, verbose=verbose, debugMPI=debugMPI,
@@ -3394,7 +3406,8 @@ class ShakerMaker:
                     from shakermaker.stage2_freq import stage2_freq
                     stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                 writer=writer, writer_mode=writer_mode, precision=precision,
-                                node_spectrum=node_spectrum, resume=resume, showProgress=showProgress)
+                                node_spectrum=node_spectrum, resume=resume, ruptures=ruptures,
+                                showProgress=showProgress)
                 elif stage in (2, 'all'):
                     _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                       writer=writer, writer_mode=writer_mode, showProgress=showProgress)
