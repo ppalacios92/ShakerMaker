@@ -28,7 +28,7 @@ import numpy as np
 import shakermaker.shakermaker as sm
 import shakermaker.stage2_freq as s2
 from shakermaker.shakermaker import comm, rank, nprocs
-from tests.engine.test_run_inter import _Capture
+from tests.engine.run_inter_common import _Capture
 from tests.engine.test_stage2_freq import RUN, RUPTURES, _fault, _model
 
 SLEEP_S = 2.0
