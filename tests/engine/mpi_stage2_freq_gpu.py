@@ -72,7 +72,7 @@ def main():
     ok = True
     if rank == 0:
         one_gpu = _serial(db, backend='gpu')
-        one_cpu = _serial(db)
+        one_cpu = _serial(db, backend='cpu')          # explicit: the plan would pick the GPU
         for name, ref in (("one rank gpu", one_gpu), ("one rank cpu", one_cpu)):
             err = max(_dif(par, ref), _dif(par, ref, acc=True))
             ok = ok and err <= TOL
