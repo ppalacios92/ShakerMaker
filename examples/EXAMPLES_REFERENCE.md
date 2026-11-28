@@ -16,8 +16,7 @@ at the end. Nothing in this document is inferred or invented to fill those gaps.
 
 ## How examples are run as a suite
 
-`examples/run_all_smoke.py` walks every `.py` file under `examples/` (skipping `legacy_examples/`,
-any `notebooks/` directory, and any generated `_*` output directory) and runs each as a
+`examples/run_all_smoke.py` walks every `.py` file under `examples/` (skipping any `notebooks/` directory, and any generated `_*` output directory) and runs each as a
 subprocess, classifying it PASS / SKIP (if `"SKIP"` appears in stdout/stderr — the pattern
 every gracefully-degrading script in this repo uses) / FAIL. `12_validation/` is skipped
 unless `--full` is passed, because it runs a full (non-OP) FK synthesis and is slow.
@@ -46,12 +45,11 @@ run manually.
 | [11_plotting](#11-plotting) | Generic plotting helpers | No | No | Partial (one notebook) |
 | [12_validation](#12-validation) | SCEC LOH.1 + LOH.3 physics benchmarks | No | Reference solutions (included) | Yes (legacy path) |
 | [13_shakermaker_sw4](#13-shakermaker-sw4) | FK vs. real SW4 run, cross-validation | Recommended | SW4 output + ObsPy (included as data) | Yes |
-| [14_SFSI](#14-sfsi) | Real-site (Samoa Beach) end-to-end case study | Yes (HPC scripts) | No | Yes |
+| [14_real_site_end_to_end](#14-real-site-end-to-end) | Real-site end-to-end case study (CRUST 1.0 → FK → response spectrum) | No | No | Yes |
 | [15_loh1_below_source](#15-loh1-below-source) | LOH.1 with receivers above and below the source, FK vs. SW4 | No | SW4 output (included as data) | Yes (legacy path) |
 | [16_run_inter](#16-run-inter) | DRM box coherence: reused vs interpolated Green's functions | Optional | No | Yes (`run_nearest` and `run_inter`) |
 | [17_sw4_reference](#17-sw4-reference) | Six SW4 reference cases (two media, point sources and a fault) | Only to regenerate | SW4 output (included as data) | Only to regenerate |
-| [18_sw4_engines](#18-sw4-engines) | The five engines against SW4 and against the exact engine | No | Results of 17 (included as data) | No (reads stored results) |
-| [legacy_examples](#legacy-examples) | Original upstream regression suite | No | No | Yes (legacy path) |
+| [18_sw4_engines](#18-sw4-engines) | The four engines against SW4 and against the exact engine | No | Results of 17 (included as data) | No (reads stored results) |
 
 ---
 
@@ -312,8 +310,6 @@ i.e. Stage 0/1/2) both as one convenience call (`run_nearest(stage='all')`) and 
 explicit separate calls, on identical toy models (SCEC_LOH_1 crust, 1 Gaussian source,
 36-station `SurfaceGrid`). The notebook is the pedagogical piece, proving *why* the
 method saves compute (geometric slot deduplication) using only the cheap Stage-0 output.
-`legacy_migration.py` is a fourth, structurally different script — a format-migration
-demo that is a no-op in a fresh checkout.
 
 #### `nearest_all.py`
 - **Purpose**: Smoke test of the OP pipeline in one call, `model.run_nearest(stage='all', ...)`,
@@ -334,21 +330,6 @@ demo that is a no-op in a fresh checkout.
   `out_stage_by_stage/gf_database_gf.h5` (Stage 1, asserted),
   `out_stage_by_stage/surface.h5drm` (Stage 2, asserted). This is the clearest, most
   explicit demonstration of the 3-stage file contract in the repo.
-
-#### `legacy_migration.py`
-- **Purpose**: Demonstrates `model.build_pair_to_slot_from_legacy_h5(legacy_db,
-  delta_h=..., delta_v_rec=..., delta_v_src=...)`, which migrates an older-format
-  ("JAA/PXP") GF database (expected datasets: `dh_of_pairs`, `zrec_of_pairs`,
-  `zsrc_of_pairs`, `tdata_dict`) into the OP format by adding a `pair_to_slot` index.
-- **Required inputs**: A pre-existing legacy database `legacy_gf_database.h5`, which the
-  script explicitly checks for and does **not** ship. Prints `SKIP` and exits cleanly if
-  absent — this is documented in-script behavior, not an oversight.
-- **Outputs**: None in a fresh checkout (skip path). No sample/fixture legacy database
-  exists anywhere in the repo, so this script is not runnable end-to-end as shipped.
-- **Note**: per the method's docstring in `shakermaker/shakermaker.py`,
-  `build_pair_to_slot_from_legacy_h5` writes its three new datasets (`pair_to_slot`,
-  `nstations`, `nsources`) **into the same legacy database file, in place** — after the
-  call, that same file is fully compatible with `run_fast`/`run_nearest(stage=2)`.
 
 #### `notebooks/nearest_explained.ipynb`
 - **Purpose**: Explains that in a horizontally layered crust, a Green's function depends
@@ -681,10 +662,9 @@ helper anywhere in the package.
   `calsvf_tim.dat`, `logsvf.dat`. Direct inspection of `FFSP_OUTPUT/ffsp.inp` confirms
   `magnitude=6.0, nsubx nsuby = 16 8` — i.e. this checked-in directory was produced by
   `ffsp_run.py`/`ffsp_io.py`'s small config, not by `example_FFSP.ipynb`'s large config.
-  Also present, loose, directly under `examples/10_ffsp/`: `calsvf.dat`,
-  `calsvf_tim.dat`, `logsvf.dat` — these appear to be working-directory side effects the
-  Fortran kernel itself always drops in CWD, separate from the copies `write_ffsp_format`
-  places inside `FFSP_OUTPUT/`.
+  The Fortran kernel drops `calsvf.dat`, `calsvf_tim.dat` and `logsvf.dat` in the current folder
+  while it runs; the scripts run inside `_output/`, and loose copies left by notebooks run in their
+  own folder are ignored by git. The only tracked copy is the one inside `FFSP_OUTPUT/`.
 - **Dependencies**: h5py (soft-guarded), numpy.
 - ⚠️ **Open question**: `ffsp.h5` itself is not present on disk in this checkout, so the
   round-trip assertions could not be independently confirmed to currently pass without
@@ -1129,99 +1109,38 @@ comparison. Well-documented via its own `README.md`.
 
 ---
 
-## 14. SFSI
+## 14. Real Site End to End
 
-`examples/14_SFSI/`
+`examples/14_real_site_end_to_end/`
 
-The most complete real-site workflow in the repo — Samoa Beach, Humboldt County, CA —
-spanning source-to-spectrum: UTM geometry → live CRUST 1.0 lookup → FK run → velocity/
-displacement/acceleration → Newmark response spectrum, fully narrated with committed
-output artifacts. Two companion HPC/SLURM scripts reuse the same source/crust to drive
-the OP pipeline into DRM-ready `.h5drm` files for OpenSees.
+The most complete real-site workflow in the repo, for a coastal site about 88 km from a deep
+point source (30 km depth), spanning source-to-spectrum: UTM geometry → live CRUST 1.0 lookup →
+FK run → velocity/displacement/acceleration → Newmark response spectrum, narrated in a notebook
+whose saved outputs are stripped (it regenerates them).
 
 #### `example_documented.ipynb`
-- **Purpose**: Defines 48 named candidate station locations in UTM 10N, converts to
-  WGS84 for an interactive `folium` sanity-check map, selects one station ("Samoa
-  Beach"), defines a point source via UTM coordinates + a Gaussian STF, builds the crust
-  from a **live CRUST 1.0 lookup** at the site's (lat, lon) via
-  `Crust1().profile_at(...)` (two alternative crust definitions — LOH.1 and a manual
-  4-layer model — are left commented out as reference, not used), runs the classic FK
-  engine with an `HDF5StationListWriter`, saves the station to `.npz` as a backup,
-  converts velocity → displacement/acceleration by hand (trapezoidal integration /
-  backward finite difference), computes an elastic pseudo-acceleration response spectrum
-  via a hand-written Newmark-β SDOF integrator (`NewmarkSpectrumAnalyzer`,
-  `@njit`-accelerated) swept over 0–5 s period.
-- **Required inputs**: None external beyond the packaged CRUST 1.0 data. Needs `folium`,
-  `pyproj` (for the UTM↔WGS84 map only, not the physics), `numba` (for the `@njit`
-  Newmark solver), `scipy.integrate.cumulative_trapezoid`. No MPI — single station,
-  `model.run(...)` (classic engine), ~14.3s per the captured log.
-- **Outputs**: `ssfi_stations.h5` (HDF5StationListWriter output, 1.4 MB, **tracked in
-  git**), `Samoa Beach.npz` (per-station backup, 4.95 MB, **tracked in git**). **No PNGs**
-  are saved to disk — every plot in this notebook uses `plt.show()` only, unlike every
-  other notebook reviewed in this document.
+- **Purpose**: Defines the site in UTM 10N, converts to WGS84 for an interactive `folium`
+  sanity-check map, builds a `Station`, defines a point source via UTM coordinates + a Gaussian
+  STF, builds the crust from a **live CRUST 1.0 lookup** at the site's (lat, lon) via
+  `Crust1().profile_at(...)` (two alternative crust definitions — LOH.1 and a manual 4-layer model
+  — are left commented out as reference, not used), runs the classic FK engine with an
+  `HDF5StationListWriter`, saves the station to `.npz` as a backup, converts velocity →
+  displacement/acceleration by hand (trapezoidal integration / backward finite difference),
+  computes an elastic pseudo-acceleration response spectrum via a hand-written Newmark-β SDOF
+  integrator (`NewmarkSpectrumAnalyzer`, `@njit`-accelerated) swept over 0–5 s period.
+- **Required inputs**: None external beyond the packaged CRUST 1.0 data. Needs `folium`, `pyproj`
+  (for the UTM↔WGS84 map only, not the physics), `numba`, `scipy.integrate.cumulative_trapezoid`.
+  No MPI — one station, `model.run(...)`.
+- **Outputs**: `ssfi_stations.h5` (HDF5StationListWriter output) and `coastal_site.npz`
+  (per-station backup), written next to the notebook and ignored by git. No PNGs are saved; every
+  plot uses `plt.show()`.
 - **Dependencies**: folium, pyproj, numba, scipy.
 - ⚠️ **Open questions**:
-  1. The interactive `folium.Map` cell output cannot be statically verified (Leaflet maps have no static image capture in notebook JSON).
-  2. The Newmark spectrum implementation is presented with no comparison to a reference/known solution anywhere in this notebook — unlike `12_validation/`, there is no ground-truth check here; it is a worked example, not a validation.
-  3. `M0=(1e18/5e14/20)=100.0` and source depth `z=30` km are specific to this case study with no stated justification in the markdown (unlike the LOH.1 notebooks' `M0`, which is the SCEC-prescribed value) — if there is a real earthquake/scenario behind these numbers, it is not stated in-notebook.
-
-#### `DRM/drm.py`
-- **Purpose**: HPC/SLURM production script — takes the same Samoa Beach source/crust
-  (copy-pasted from the notebook, including the same commented-out alternative crust
-  options) but replaces the single surface station with a `PointCloudDRMReceiver` built
-  from an external FEM node file (`drm_nodes.txt`, 9864 nodes, tab-separated
-  `Node_ID X Y Z Type`, FEM-local meters), and runs the full OP pipeline
-  (`model.run_nearest(stage='all', ...)`), producing an `.h5drm` for OpenSees via
-  `DRMHDF5StationListWriter`.
-- **Required inputs**: `drm_nodes.txt` in the same directory (present, tracked, 9864 data
-  rows). Must be launched under MPI — the accompanying `run.sh` is a SLURM batch script
-  requesting **5 nodes × 16 tasks/node = 80 MPI ranks**, activating a venv at
-  a user-specific virtual environment and invoking `mpirun <venv>/bin/python -s drm.py`
-  — **hardcoded to one machine, not portable as-is.**
-  `HDF5_USE_FILE_LOCKING=FALSE` is set, consistent with the OP-pipeline HDF5 gotchas
-  documented in the shakemaker-skill.
-- **Outputs**: `ssfi_gf.h5` (+ implied `_map.h5`/`_gf.h5` pair per OP convention) and
-  `ssfi_h5drm.h5drm`. Neither file is present in this repo checkout, but the script
-  **has been run to completion** (confirmed) on the cluster — outputs simply weren't
-  committed here.
-- **Dependencies**: `mpi4py` (implicit via the OP pipeline),
-  `shakermaker.sl_extensions.PointCloudDRMReceiver`,
-  `shakermaker.slw_extensions.DRMHDF5StationListWriter`.
-- ⚠️ **Likely bug, not yet fixed**: the constant `_m = 0.001/1e12` is used to derive the
-  OP nearest-method tolerances `delta_h = delta_v_rec = delta_v_src = 2.5*_m = 2.5e-15`
-  (km). Compare against the working reference example `examples/08_drm/drm_loh1.py`,
-  which correctly defines `_m = 0.001` (1 metre expressed in km) and uses physically
-  meaningful tolerances (`delta_h=40*_m`=40m, `delta_v_rec=5*_m`=5m,
-  `delta_v_src=200*_m`=200m). This script's extra `/1e12` factor produces a tolerance
-  many orders of magnitude smaller than floating-point precision at km scale — almost
-  certainly an unintended typo/leftover, not a deliberate value. Flagged here for
-  awareness; not corrected in the source, since that would require your sign-off.
-
-#### `DRM/run.sh`
-- SLURM launcher for `drm.py`: 5 nodes × 16 tasks, hardcoded venv/mount paths (see above).
-
-#### `Surface/surface_SSFI.py`
-- **Purpose**: Same Samoa Beach source+crust as `drm.py`, but the receiver is a
-  `SurfaceGrid` (`Lx=Ly=100 m, Lz=10 m, dx=10 m` → `nx=ny=nz=10`, `mode='plane'`,
-  `plane_z=0.0`) instead of an imported FEM point cloud — i.e. a synthetic free-field
-  surface-motion grid rather than DRM boundary motions tied to a specific FEM mesh.
-- **Required inputs**: No external file (grid generated in-code). Same SLURM launch
-  pattern as `drm.py` (`Surface/run.sh`, identical 5-node/16-task/hardcoded-path
-  structure). **The job name in `run.sh` is copy-pasted from the DRM script's job name**
-  (`run_drm_SSFI`), not renamed for the Surface case — likely a leftover from duplicating
-  the run script.
-- **Outputs**: `ssfi_gf_surface.h5` and `ssfi_h5drm_surface.h5drm` — not present in this
-  repo checkout, but this script **has been run to completion** (confirmed), same as
-  `drm.py`.
-- **Dependencies**: `shakermaker.sl_extensions.SurfaceGrid`,
-  `shakermaker.slw_extensions.DRMHDF5StationListWriter`.
-- ⚠️ **Likely bug, not yet fixed**: same unexplained `_m`/`delta_h` constant as `drm.py`
-  (identical code block, copy-pasted) — see the note under `DRM/drm.py` above.
-- **Note on the `SurfaceGrid` + `DRMHDF5StationListWriter` pairing**: intentional and
-  temporary. This is not meant to be a genuine DRM boundary (which normally needs a
-  closed box, not a single plane) — the `.h5drm` container format is used here only so
-  the output can be read by the separate `ShakerMakerResults` tool. In principle this
-  should just be a plain `.h5` file; the writer choice is expected to be revisited later.
+  1. The interactive `folium.Map` cell output cannot be statically verified.
+  2. The Newmark spectrum has no comparison to a reference solution; it is a worked example, not
+     a validation.
+  3. `M0=(1e18/5e14/20)=100.0` and source depth `z=30` km have no stated justification in the
+     markdown.
 
 ---
 
@@ -1230,7 +1149,7 @@ the OP pipeline into DRM-ready `.h5drm` files for OpenSees.
 `examples/15_loh1_below_source/`
 
 Checks the FK engine for receivers deeper than the source (the flipped-model path of
-`subgreen.f`, `subgreen2.f`, `subrt.f`) against an SW4 finite-difference run of the SCEC LOH.1
+`subgreen.f`, `subgreen2.f`) against an SW4 finite-difference run of the SCEC LOH.1
 model with the same source and receivers: ten receivers on two verticals (10 km and 1 km from
 the epicentre), from the surface to 4 km below the 2 km deep source, compared in 0.1-1.2 Hz
 with one amplitude factor fitted at the surface. Documented in its own `README.md`.
@@ -1305,7 +1224,7 @@ its own `README.md`.
 - **`smoke_source_depth.py`**: receivers at and away from the source depth against SW4 (~3 s); the one at the
   source depth is a known open finding.
 - **`run_shakermaker.py`**: regenerates `data/sm/<case>_<engine>.npz` under MPI (`exact`, `nearest`,
-  `inter_grid`, `inter_tensor`; the tensor scheme with error band 2 Hz). SKIP without arguments.
+  `inter_tensor`; the tensor scheme with error band 2 Hz). SKIP without arguments.
 - **`make_sw4_inputs.py`**: writes the SW4 decks and the receiver and fault tables (`--write`).
 - **`notebooks/sw4_reference.ipynb`**: model, traces, agreement per band, engines against the exact reference.
 
@@ -1313,105 +1232,17 @@ its own `README.md`.
 
 `examples/18_sw4_engines/`
 
-The cases of `17_sw4_reference` with the five engines (`run`, `exact`, `nearest`, `inter_grid`,
-`inter_tensor`). `data/sm/` adds the `run` and `inter_grid` results; the rest is read from
+The cases of `17_sw4_reference` with the four engines (`run`, `exact`, `nearest`,
+`inter_tensor`). `data/sm/` adds the `run` results; the rest is read from
 `../17_sw4_reference/data/`.
 
 - **`compare.py`** (~25 s): every engine against SW4 per band (correlation with best lag, peak ratio, misfit),
   every engine against the exact one, and the difference between the two layers of the DRM box faces. Writes
   `_output/comparison_{sw4,engines,drm}.csv`. Against SW4 all engines agree at the same level (median
   correlation 1.000 in LOH.1, 0.981-0.998 in the layered crust); DRM layer difference against the exact
-  engine: `nearest` 28-77 %, `inter_tensor` 0.5-3.3 %, `inter_grid` below 1.4 %.
+  engine: `nearest` 28-77 %, `inter_tensor` 0.5-3.3 %.
 - **`notebooks/sw4_engines.ipynb`**: runs `compare.py` and plots agreement per case and engine, traces at a
   surface receiver, the DRM layer difference, agreement against depth and the cost of each engine.
-
-## Legacy Examples
-
-`examples/legacy_examples/`
-
-A 6-script regression suite (no notebooks) preserving José A. Abell's original upstream
-ShakerMaker workflow, deliberately kept unmodified so it can serve as a canary. Per its
-own `README.md`: "if any of them stops working after a change, the original workflow was
-broken." Five scripts (`example0`–`example4`) exercise the classic high-level API
-(`CrustModel`/`PointSource`/`FaultSource`/`Station`/`ShakerMaker.run()`). The sixth
-(`example5`) is qualitatively different — it drops to the raw Fortran `subgreen` kernel
-entirely. None require MPI, numba, or any external data file beyond what a sibling script
-in this same folder generates.
-
-#### `README.md`
-States these are the unmodified upstream examples, kept as a regression reference for the
-classic `ShakerMaker.run()` path (not the OP pipeline).
-
-#### `example0_readme_example.py`
-- **Purpose**: Minimal end-to-end demo — 2-layer `CrustModel` by hand, one point source,
-  one station, `model.run()` with class defaults (no explicit `dt`/`nfft`/`dk`/`tb`),
-  plots with `ZENTPlot`.
-- **Outputs**: No file written. Interactive `ZENTPlot(s, xlim=[0,60], show=True)`
-  (blocking).
-- **Dependencies**: base shakermaker only.
-
-#### `example1_simple.py`
-- **Purpose**: Same pattern as example0 but uses the pre-packaged `SCEC_LOH_1()` crust
-  instead of a hand-built one, passes explicit `dt/nfft/dk/tb` to `model.run()`. Station
-  has `filter_results=True` (10 Hz low-pass).
-- **Outputs**: No file. `ZENTPlot(s, show=True, xlim=[0,3])`.
-- **Note**: imports `from shakermaker import shakermaker` then
-  `shakermaker.ShakerMaker(...)`, whereas `example0` and the numbered `examples/` folders
-  use `from shakermaker.shakermaker import ShakerMaker` — cosmetic only, both resolve to
-  the same class.
-
-#### `example2_drm.py`
-- **Purpose**: DRM workflow — single point source with a `Brune` STF, single-layer
-  (halfspace-only) crust, `DRMBox` sized off `fmax` and `vs`
-  (`dx = vs/fmax/15`), writes results via `DRMHDF5StationListWriter` (no plot).
-  `dt` derived from `fmax` (`dt=1/(2*fmax)`, Nyquist-consistent).
-- **Outputs**: `motions.h5drm`, written **to the current working directory** (relative
-  path, not scoped to the example folder).
-- **Dependencies**: h5py. No MPI (uses `.run()`, not `.run_nearest()`).
-- **Note**: this script's `DRMBox(x0, [nx,ny,nz], [dx,dx,dx], metadata={...})` call
-  matches the current (positional `pos, nelems, h`) constructor signature — no
-  inconsistency found against the current codebase for this particular script.
-
-#### `example3-save-station.py`
-- **Purpose**: Builds a 2-layer crust from elastic parameters (`Vs`, `nu`, `rho` →
-  derives `G`, `M`, `Vp` via Lamé/Poisson relations) with a `Brune`-STF source, runs
-  `model.run()`, saves the station via `s.save("mystation.npz")`, prints `s`, plots.
-- **Outputs**: `mystation.npz`, written to CWD.
-- **Dependencies**: base shakermaker + `math.sqrt`.
-- ⚠️ **Open questions**:
-  1. `nfft=4096/8` evaluates to a Python **float** (`512.0`), not cast to `int`, before being passed to `model.run(nfft=nfft, ...)`. Whether the underlying f2py `subgreen` call tolerates a float `nfft` (silent numpy coercion vs. an error) was not traced into `shakermaker.py`/`core.pyf` to confirm.
-  2. A `for z in [1.]:` loop wraps the whole script body, with a commented-out multi-value alternative (`#[0.2,0.5,1,1.5]`) right next to it — reads like leftover exploratory/parametric-sweep code never cleaned up. No functional effect (loop always runs once), but the reason for keeping it as a loop of one is not stated.
-
-#### `example4-load-station.py`
-- **Purpose**: Companion/continuation of `example3` — loads a previously saved `Station`
-  from `mystation.npz` via `s.load(...)`, re-plots with `ZENTPlot`.
-- **Required inputs**: **`mystation.npz` must already exist in the CWD**, produced by
-  running `example3-save-station.py` first (confirmed: `mystation.npz` does not exist as
-  a committed file anywhere in the repo — this is a two-step runtime dependency between
-  two scripts, not a missing repo asset). This is the only example in the folder that
-  isn't self-contained (must run `example3` first, same working directory).
-- **Outputs**: No file written; prints `s`, shows `ZENTPlot`.
-- **Dependencies**: base shakermaker only.
-
-#### `example5-exploregreen.py`
-- **Purpose**: Two things in one file: (a) a fully commented-out block mirroring an
-  `example1`-style workflow using `SCEC_LOH_3()`, left in as inactive reference code; (b)
-  the active code, which calls the low-level Fortran kernel directly
-  (`from shakermaker.core import subgreen`) — bypassing `CrustModel`/`PointSource`/
-  `ShakerMaker` entirely. Builds a 3-case perturbation study (baseline, +Δ in `sy`, +Δ in
-  `ry`) and plots all 9 raw Green's function tensor components per case on a 3×3 grid.
-- **Required inputs**: None external; crust/source/receiver arrays (`d, a, b, rho, qa,
-  qb`, etc.) hardcoded, passed positionally into `subgreen(...)`.
-- **Outputs**: No file. Only `plt.show()` at the end.
-- **Dependencies**: base shakermaker + matplotlib, numpy. Imports `SOCal_LF` and
-  `SCEC_LOH_3` but **never uses either** (both live only in the dead commented-out block).
-- ⚠️ **Open questions**:
-  1. The 29-positional-argument call to `subgreen(...)` was checked against the f2py signature in `core.pyf` and lines up correctly (the `.pyf`'s extra names — `tdata, sx, sy, rx, ry, zz, ee, nn, t0` — are `intent(out)` return values, consistent with the script unpacking `tdata, z, e, n, t0 = subgreen(...)`); this was verified by inspection only, not by executing the code.
-  2. The `for i in range(9): plt.subplot(...); plt.plot(...)` plotting block appears once correctly inside the 3-case loop, then again, verbatim, **after** the loop closes — reusing whatever `t`/`tdata`/`i` were left over from the *last* case only. This looks like a leftover/duplicate block rather than intentional; not resolved, only flagged.
-  3. `x = 7.0` is set at module level then immediately overwritten inside the loop before any use — dead code.
-  4. The low-level Fortran flags (`mb, src, rcv, stype, updn, sigma, smth, wc1, wc2, pmin, pmax, kc, taper, pf, df, lf`) have no in-script documentation of their meaning or valid ranges.
-
----
 
 ## Open Questions Appendix
 
@@ -1425,12 +1256,9 @@ decision; 1 remains genuinely external to the repo.
 - **`crust1_sites.py`** (01_crustmodel): the single-site-only second half is intentional
   — a deliberate two-part structure (quick multi-site loop, then a full-API deep-dive on
   one site).
-- **`pointcloud_drm.py` / `DRM/drm.py`** (04_receivers, 14_SFSI): the `x0_fem`/
+- **`pointcloud_drm.py`** (04_receivers): the `x0_fem`/
   `drmbox_x0` transform values are illustrative example numbers, kept as-is — not tied to
   a specific real project.
-- **`legacy_migration.py`** (06_nearest_method): `build_pair_to_slot_from_legacy_h5`
-  writes its new datasets into the same legacy database file, in place (confirmed by the
-  method's docstring in `shakermaker/shakermaker.py`).
 - **`hdf5_writer.py`** (07_writers): `"legacy"` and `"progressive"` write the identical
   `/Data` + `/Metadata` schema — they differ only in write timing (buffered-then-flushed
   vs. streamed immediately), confirmed by reading
@@ -1460,16 +1288,6 @@ decision; 1 remains genuinely external to the repo.
 - **`check_parameters`-warns-then-runs-anyway pattern** (12_validation, multiple
   notebooks): confirmed by design — the method's own docstring states it separates "hard
   checks" from "recommended changes" and never blocks execution.
-- **`_m = 0.001/1e12`** in `DRM/drm.py` and `Surface/surface_SSFI.py` (14_SFSI): compared
-  against the correct working pattern in `examples/08_drm/drm_loh1.py` (`_m = 0.001` = 1
-  metre in km, with physically meaningful tolerances like `delta_h=40*_m`=40m), the SFSI
-  scripts' extra `/1e12` factor produces an effectively-zero, physically meaningless
-  tolerance (`2.5e-15` km). **Flagged as a likely bug** in those two scripts — not
-  corrected in the source, since fixing it would need your sign-off.
-- **`Surface/surface_SSFI.py`**'s `SurfaceGrid` + `DRMHDF5StationListWriter` pairing
-  (14_SFSI): intentional and temporary — the `.h5drm` container is used only so
-  `ShakerMakerResults` can read the output; this isn't meant to be a real DRM boundary,
-  and is expected to become a plain `.h5` file later.
 - **Missing output directories** across `06_nearest_method`, `07_writers`,
   `09_sw4_export`: `.gitignore` confirms `*.h5drm` and `examples/**/drm_*_output/` are
   deliberately excluded ("regenerate by running the examples"). Plain `*.h5` files and
