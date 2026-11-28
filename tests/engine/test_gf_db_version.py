@@ -5,13 +5,11 @@ bit-equal to an old one (up to ~1e-5 of the peak). Stage 1 stamps the GF file wi
 gf_db_version = GF_DATABASE_VERSION; a database without the attribute is version 1, and
 Stage 2 must read it as before."""
 
-import os
-
 import h5py
 import numpy as np
 
-from shakermaker.run_inter_tensor import GF_DATABASE_VERSION
-from tests.engine.run_inter_common import FK, ENV, _Capture, _model
+from shakermaker.gf_database import GF_DATABASE_VERSION
+from tests.engine.run_inter_common import FK, _Capture, _model
 
 
 def _run(db, stage):
@@ -22,8 +20,6 @@ def _run(db, stage):
 
 
 def test_stage1_stamps_the_version_and_stage2_reads_version_1(tmp_path):
-    for k in ENV:
-        os.environ.pop(k, None)
     db = str(tmp_path / "gf")
     new = _run(db, 'all')
     with h5py.File(db + "_gf.h5", "r+") as hg:
