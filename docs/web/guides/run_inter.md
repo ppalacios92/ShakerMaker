@@ -313,7 +313,9 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
   surface-reflected phases make it fail (10 % at 20 Hz with 80 m rows).
 - **Mixing databases.** A `run_nearest` database cannot be read by
   `run_inter`, and a database built with one `dt`, `nfft`, band or receiver set
-  is only valid for that one.
+  is only valid for that one. Nor mix databases of two core versions:
+  `attrs["gf_db_version"]` of the `_gf.h5` file is 2 since the matrix-form
+  FK sum, missing in older ones (see the performance guide).
 - **Expecting bit-identical results with older runs.** Every contribution is
   now placed at its real time, fraction of a sample included, also in
   `run_nearest`.
