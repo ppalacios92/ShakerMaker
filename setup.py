@@ -280,6 +280,9 @@ np_setup(
         "Topic :: Scientific/Engineering :: Physics",
     ],
     python_requires = ">=3.8,<3.12",
+    # Optional GPU backend of the frequency-domain Stage 2 (run_inter, backend='gpu'): the CuPy wheel must
+    # match the CUDA driver of the machine (cupy-cuda13x for a CUDA 13 driver), see the installation guide.
+    extras_require = {"gpu": ["cupy-cuda12x"]},
     package_dir = {'shakermaker': 'shakermaker'},
     packages = [
         "shakermaker",
