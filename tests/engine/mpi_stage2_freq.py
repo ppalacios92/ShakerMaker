@@ -11,7 +11,10 @@ On the B21 X5 database (built once by all ranks):
    written before the first receiver of rank 1, and a wall time below 1.5 times the
    clean run plus the sleeps of rank 1 (nobody else waits for it);
 3. a run stopped on every rank after its first checkpoint and resumed with
-   resume=True: the same output as the clean run, and the checkpoint folder removed.
+   resume=True: the same output as the clean run, and the checkpoint folder removed;
+4. three ruptures in one pass with all ranks against three separate passes of rank 0
+   alone (1e-12 in complex128, 1e-6 in complex64), and the same stop and resume with
+   the three ruptures.
 """
 
 import os
@@ -26,7 +29,7 @@ import shakermaker.shakermaker as sm
 import shakermaker.stage2_freq as s2
 from shakermaker.shakermaker import comm, rank, nprocs
 from tests.engine.test_run_inter import _Capture
-from tests.engine.test_stage2_freq import RUN, _model
+from tests.engine.test_stage2_freq import RUN, RUPTURES, _fault, _model
 
 SLEEP_S = 2.0
 
@@ -146,6 +149,56 @@ def main():
             and not os.path.exists(out + ".ckpt")
         detail = f"stopped {stopped}, checkpoints {len(files)}, rel {err:.2e}, folder removed {not os.path.exists(out + '.ckpt')}"
     check("checkpoint and resume", comm.bcast(good if rank == 0 else None, root=0), detail if rank == 0 else "")
+
+    # 4. three ruptures in one pass
+    def one_pass(**kw):
+        ws = [_Ordered(f"{out}_rup{k}") for k in range(len(RUPTURES))]
+        comm.Barrier()
+        _model().run_inter(stage=2, h5_database_name=db, stage2='freq',
+                           ruptures=[(_fault(*r), w) for r, w in zip(RUPTURES, ws)], **dict(RUN, **kw))
+        comm.Barrier()
+        return ws if rank == 0 else None
+
+    for precision, tol in (("complex128", 1e-12), ("complex64", 1e-6)):
+        sep = None
+        if rank == 0:
+            saved_mpi = (sm.use_mpi, sm.nprocs)
+            sm.use_mpi, sm.nprocs = False, 1
+            try:
+                sep = []
+                for r in RUPTURES:
+                    w = _Ordered(out)
+                    _model(_fault(*r)).run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq',
+                                                 **dict(RUN, precision=precision))
+                    sep.append(w)
+            finally:
+                sm.use_mpi, sm.nprocs = saved_mpi
+        ws = one_pass(precision=precision)
+        if rank == 0:
+            err = max(_rel(a, b) for a, b in zip(ws, sep))
+        check(f"3 ruptures in one pass, {nprocs} ranks vs separate passes {precision}",
+              comm.bcast(err <= tol if rank == 0 else None, root=0), f"rel {err:.2e}" if rank == 0 else "")
+        if precision == "complex64":
+            clean3 = ws
+
+    s2._after_level = stop
+    try:
+        try:
+            one_pass()
+            stopped = False
+        except _Stop:
+            stopped = True
+    finally:
+        s2._after_level = saved[1]
+    comm.Barrier()
+    resumed = one_pass(resume=True)
+    if rank == 0:
+        err = max(_rel(a, b) for a, b in zip(resumed, clean3))
+        gone = not os.path.exists(f"{out}_rup0.ckpt")
+        good = stopped and err == 0.0 and gone
+        detail = f"stopped {stopped}, rel {err:.2e}, folder removed {gone}"
+    check("3 ruptures: checkpoint and resume", comm.bcast(good if rank == 0 else None, root=0),
+          detail if rank == 0 else "")
 
     if rank == 0:
         shutil.rmtree(work, ignore_errors=True)
