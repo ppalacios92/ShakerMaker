@@ -276,7 +276,10 @@ runs in another order:
 
 Databases made after this change therefore differ by up to about 1e-5 of the
 peak from databases made before it. **A campaign must not mix the two**: build
-every database of a campaign with the same core, or rebuild them all.
+every database of a campaign with the same core, or rebuild them all. The GF
+file says which core built it: `h5py.File("<root>_gf.h5").attrs["gf_db_version"]`
+is 2 for the matrix-form core, and the attribute is missing (version 1) in a
+database made before it. Stage 2 reads both versions.
 
 ### Compact Green's function database
 
