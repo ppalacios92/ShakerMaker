@@ -3095,6 +3095,7 @@ class ShakerMaker:
                   precision='complex64',
                   node_spectrum='truncated',
                   resume=False,
+                  backend='cpu',
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3165,6 +3166,8 @@ class ShakerMaker:
         With 'freq' every process owns a share of the receivers and sums all sources for
         them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
         sources, and ``resume=True`` continues an interrupted Stage 2 from there.
+        ``backend`` 'cpu' (default, numba) or 'gpu' (CuPy, complex64; the same sum on the
+        device, RuntimeError with the reason when no device is usable).
         """
         if scheme != 'tensor':
             raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
@@ -3202,7 +3205,8 @@ class ShakerMaker:
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
-                            node_spectrum=node_spectrum, resume=resume, showProgress=showProgress)
+                            node_spectrum=node_spectrum, resume=resume, backend=backend,
+                            showProgress=showProgress)
             elif stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                   writer=writer, writer_mode=writer_mode, showProgress=showProgress,
