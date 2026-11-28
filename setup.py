@@ -30,7 +30,7 @@ profile = False
 
 srcdir = "shakermaker/core/"
 ffiles = [
-    "subgreen.f", "subgreen2.f", "subgreenk.f", "subfocal.f", "subfk.f", "subtrav.f",
+    "subgreen.f", "subgreen2.f", "subfocal.f", "subfk.f", "subtrav.f",
     "tau_p.f", "kernel.f", "prop.f", "source.f", "bessel.f", "haskell.f",
     "fft.c", "Complex.c",
 ]
