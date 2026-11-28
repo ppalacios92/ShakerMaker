@@ -291,6 +291,19 @@ mpiexec -n 64 python drm_campaign.py
 Watch Stage 1 for `WARNING: n distance cells miss eps_v ...`: a largest
 error of tens of percent means the near field needs a smaller `dh_min`.
 
+**Variant, all ruptures in one pass** (frequency Stage 2, opt-in; needs the
+rebuilt core): the database is read and the node spectra are built once for
+all ruptures; memory per process `n_rup × nsta/procs × 3 × nf × 8` bytes.
+
+```python
+writers = [(fault, DRMHDF5StationListWriter(f"{name}.h5drm")) for name, fault in ruptures.items()]
+ShakerMaker(crust, next(iter(ruptures.values())), box).run_inter(
+    stage=2, h5_database_name=db, stage2='freq', ruptures=writers, **params)
+# interrupted? the same call with resume=True continues from <first .h5drm>.ckpt/
+```
+
+See `13_run_inter.md`, "Stage 2 in the frequency domain".
+
 ## How to generate a combination not listed here
 
 1. Pick your row from each dimension in the compatibility matrix.
