@@ -3094,6 +3094,7 @@ class ShakerMaker:
                   stage2='time',
                   precision='complex64',
                   node_spectrum='truncated',
+                  resume=False,
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3160,6 +3161,10 @@ class ShakerMaker:
         job, prints one ``[plan] ...`` line on rank 0 and returns the plan dict that sets
         Stage 1 ``calls_max`` and the Stage 2 receiver block. ``dry_run=True`` prints the plan
         and the time estimate and returns the plan without computing anything.
+
+        With 'freq' every process owns a share of the receivers and sums all sources for
+        them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
+        sources, and ``resume=True`` continues an interrupted Stage 2 from there.
         """
         if scheme != 'tensor':
             raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
@@ -3168,6 +3173,8 @@ class ShakerMaker:
             raise ValueError("run_inter needs h5_database_name")
         if stage2 not in ('time', 'freq'):
             raise ValueError(f"stage2 must be 'time' or 'freq', not {stage2!r}")
+        if resume and stage2 != 'freq':
+            raise ValueError("resume needs stage2='freq'")
         if dh0 is None:
             dh0 = 2.0 * dh_min
         fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
@@ -3195,7 +3202,7 @@ class ShakerMaker:
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
-                            node_spectrum=node_spectrum, showProgress=showProgress)
+                            node_spectrum=node_spectrum, resume=resume, showProgress=showProgress)
             elif stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                   writer=writer, writer_mode=writer_mode, showProgress=showProgress,
