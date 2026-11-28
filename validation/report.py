@@ -32,7 +32,7 @@ def evaluate(config, name, engine, parameters):
         return dict(status="NOT RUN", note="no output file")
     metrics = metrics_sw4(config, name, case, engine) if case["kind"] == "sw4" else metrics_interp(name, case, engine)
     failed = check(metrics, {**case.get("thresholds", {}), **case.get("thresholds_engine", {}).get(engine, {})})
-    status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine == "run" else "PASS")   # REF: the reference itself
+    status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine in ("run", "run_cut") else "PASS")   # REF: the reference itself
     return dict(metrics, status=status, note="; ".join(failed))
 
 
@@ -62,7 +62,7 @@ def main(argv):
               + (f"  ({r['note']})" if r.get("note") else ""))
     os.makedirs(os.path.dirname(csv_path), exist_ok=True)
     fields = ["case", "engine", "status", "note", "n", "n_excluded", "cc_med", "cc_min", "peak_med", "lag_med", "nrms_med",
-              "drm_nrms", "exact_med", "exact_max", "run_med", "run_max", "wall_s"]
+              "drm_nrms", "exact_med", "exact_max", "run_med", "run_max", "uncut_med", "uncut_max", "wall_s"]
     with open(csv_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
