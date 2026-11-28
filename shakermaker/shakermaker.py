@@ -82,6 +82,7 @@ from shakermaker.stationlist import StationList
 from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.station import add_shifted, lagrange4_taps
 from shakermaker.extension_check import load_extension
+from shakermaker.run_inter_tensor import GF_DATABASE_VERSION
 
 core = load_extension("shakermaker.core")
 
@@ -1314,6 +1315,7 @@ class ShakerMaker:
             # chunks=(1, nt, 9): one chunk per slot -> O(1) random read in Stage 2.
             # float32: halves disk vs float64; gzip=4: ~3x compression.
             with h5py.File(gf_file, 'w', locking=False) as gf_h:
+                gf_h.attrs['gf_db_version'] = GF_DATABASE_VERSION
                 # /tdata created lazily below once nt is known.
                 gf_h.create_dataset(
                     't0',
