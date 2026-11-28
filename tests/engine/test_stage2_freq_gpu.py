@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from tests.engine.test_run_inter import _Capture
+from tests.engine.run_inter_common import _Capture
 from tests.engine.test_stage2_freq import RUN, _dif, _model, _traces
 
 cupy = pytest.importorskip("cupy")
