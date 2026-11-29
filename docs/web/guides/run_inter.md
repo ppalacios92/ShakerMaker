@@ -358,7 +358,9 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
   receiver set or set of source positions is only valid for that one. Nor mix
   databases of two core versions: `attrs["gf_db_version"]` of the `_gf.h5` file
   is 2 since the matrix-form FK sum, missing in older ones (see the performance
-  guide).
+  guide). Stage 2 needs the same source depths as Stage 1, within 1e-6 km: a
+  database written under numpy 1.x is read with the depths a numpy 2 script
+  computes (they differ by ~1e-7 km when derived from float32 data).
 
 ## Cost and size
 
