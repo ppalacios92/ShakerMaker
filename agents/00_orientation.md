@@ -131,7 +131,7 @@ it never blocks execution, it only prints a report.
   builds both Fortran extensions with f2py's meson backend, and importing
   ShakerMaker raises a clear `ImportError` when an extension was built against
   another numpy major version. Environments: `tools/dev/linux_env.sh` (PC),
-  `tools/dev/esmeralda_env.sh` (cluster). See `11_mpi_and_hpc.md`, "Build
+  `tools/dev/cluster_env.sh` (cluster). See `11_mpi_and_hpc.md`, "Build
   toolchain".
 - **HDF5 double-file convention**: `run_inter` writes `<root>_map.h5` +
   `<root>_gf.h5` — always pass the **root** name (no `.h5` suffix needed,
