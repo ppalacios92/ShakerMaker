@@ -154,13 +154,14 @@ one 256 MB bandwidth copy per machine, GPU through CuPy only when allowed) and
 receiver block, writer, ruptures per pass). Rank 0 plans and broadcasts, so
 every rank uses the same block sizes. One `[plan] ...` line is printed; with
 `dry_run=True` the estimate too, and nothing runs. Rules and the policy table:
-`docs/web/guides/performance.md` section 9. `SM_DEVICE=cpu` guarantees CuPy is
-never imported; a Slurm job without `SLURM_JOB_GPUS` never uses a GPU.
+`docs/web/guides/performance.md` section 9. With `SM_DEVICE=cpu` the planner
+does not probe the GPU (no CuPy import there) and plans the CPU; a Slurm job
+without `SLURM_JOB_GPUS` is planned without one.
 `run_inter` runs what the plan decides: `stage2='freq'` when the receiver spectra
 of one rupture per process fit in half its memory (else `time`), `backend='gpu'`
 when a usable GPU was detected and allowed; an explicit `stage2=` / `backend=` /
-`precision=` argument wins over everything (`13_run_inter.md`, "How Stage 2 is
-chosen").
+`precision=` argument wins over everything, so `backend='gpu'` imports CuPy
+whatever `SM_DEVICE` says (`13_run_inter.md`, "How Stage 2 is chosen").
 
 ## GPU nodes (`run_inter`, `stage2='freq', backend='gpu'`)
 
@@ -181,10 +182,16 @@ The frequency-domain Stage 2 of `run_inter` can sum on an NVIDIA GPU
   receivers go to rank 0 as on the CPU, checkpoints in `<output>.ckpt/`. The plan
   picks `backend='gpu'` from `SLURM_JOB_GPUS` / `CUDA_VISIBLE_DEVICES` and CuPy
   (check the `[plan]` line); `backend='gpu'` forces it, and without a usable
-  device the run then raises `RuntimeError` with the reason (no fallback).
+  device the run then raises `RuntimeError` with the reason on every rank alike
+  (every rank sets up its device first; no fallback).
+- The ranks of one machine share its GPU: each keeps its receivers' spectra,
+  one level buffer and its batches on the device, so the device memory must
+  hold all of them (each rank checks its own share before computing). Map ranks
+  to devices with the launcher (`CUDA_VISIBLE_DEVICES` per rank) on machines
+  with several GPUs.
 
-Slurm job for one GPU node (Esmeralda: partition `gpu`, node `gpu01`; adjust the
-paths; the venv holds `cupy-cuda13x` and the `nvidia-*` CUDA 13 wheels):
+Slurm job for one GPU node (adjust the partition, `--gres` and the paths to the
+cluster; the venv holds `cupy-cuda13x` and the `nvidia-*` CUDA 13 wheels):
 
 ```bash
 #!/bin/bash
@@ -200,8 +207,9 @@ nvidia-smi -L
 python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount(), 'cupy ok')"
 srun python drm_stage2.py                          # run_inter(stage=2, ...): the [plan] line must say backend=gpu
 ```
-- `SM_DEVICE=cpu` (planner) guarantees CuPy is never imported, for CPU-only
-  partitions where the wheel is present.
+- `SM_DEVICE=cpu` keeps the plan on the CPU without importing CuPy in the
+  planner, for CPU-only partitions where the wheel is present (an explicit
+  `backend='gpu'` still runs on the GPU).
 - Measure with `SM_PERF_JSON=<dir>` (per-rank counters incl. `kernel`,
   `upload`, `device_mb`) and `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -l 10`
   in the background of the job.
@@ -234,14 +242,13 @@ srun python drm_stage2.py                          # run_inter(stage=2, ...): th
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
   ranks/stations a job has.
 
-## Windows from Linux (`win.sh`)
+## Windows
 
-When a Windows PC is driven from Linux through `win.sh run <name> <command>`
-(the `iris_to_windows` helper of the vault), arguments travel through ssh and
-are split again on the Windows side: a path with spaces needs **inner single
-quotes inside double quotes**, `"'/c/Dropbox/01. Brain/11. GitHub/ShakerMaker'"`;
-without them git exits 129 and Python sees several arguments. On Windows itself
-launch MPI with `mpiexec -n N python script.py`. `tools/dev/accept.sh` runs from Git
+Launch MPI with `mpiexec -n N python script.py` (Intel MPI has no `mpirun`).
+Commands sent to a Windows machine through ssh are split again on the Windows
+side: a path with spaces needs **inner single quotes inside double quotes**
+(`"'C:/path with spaces/ShakerMaker'"`); without them git exits 129 and Python
+sees several arguments. `tools/dev/accept.sh` runs from Git
 Bash and uses `mpiexec` there by default (`SM_MPIRUN` overrides). `SM_PERF_JSON`
 works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
 `/proc` only).
