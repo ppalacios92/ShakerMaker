@@ -304,11 +304,11 @@ Platform notes:
 - **Needs the rebuilt core** (`core.subtravn`, PR84b). Linux:
   `docs/web/guides/development.md` (recompile, then restore the FFSP `.so`);
   Windows: `shakermaker_windows_compilation_files/SCRIPTS/03_shakermaker_build.ps1`;
-  Esmeralda: rebuild in the job's copy of the repository before Stage 2.
+  a cluster: rebuild in the job's copy of the repository before Stage 2.
   Symptom of an old core: `AttributeError: ... has no attribute 'subtravn'`.
 - **MPI**: needs MPI-3 shared memory (`MPI.Win.Allocate_shared`; OpenMPI and
   MPICH have it; MS-MPI 10 should, not tested here). Launch as any `run_inter`:
-  `mpirun -n N python script.py` (`mpiexec` on Windows, `srun` on Esmeralda).
+  `mpirun -n N python script.py` (`mpiexec` on Windows, `srun` under Slurm).
 - The checkpoint folder must be on a disk every rank sees (the writer's folder).
 
 ## Running Stage 2 on a GPU (`stage2='freq', backend='gpu'`)
@@ -318,8 +318,8 @@ paths; without CuPy everything else runs as before.
 
 1. **Driver and wheel.** `nvidia-smi` prints the CUDA version of the driver.
    Install the CuPy wheel of that major version into the venv that runs
-   ShakerMaker: `pip install cupy-cuda13x` (driver CUDA 13, this PC and the
-   Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
+   ShakerMaker: `pip install cupy-cuda13x` (a CUDA 13 driver, e.g. a laptop RTX 4050
+   or Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
    `numpy >= 2`, which is the project's pinned stack (numpy 2.2.6,
    `requirements-dev.txt`, `agents/11_mpi_and_hpc.md` "Build toolchain"); only an
    old numpy 1.x venv needs `cupy-cuda13x==13.6.0`. No CUDA toolkit is needed on
@@ -355,13 +355,17 @@ paths; without CuPy everything else runs as before.
    ```
 
    With MPI (`mpirun -n N`) every rank owns `nsta/N` receivers and keeps their
-   spectra on the device it sees; ranks of one machine share its GPU. One GPU
-   per machine: 1 to 16 ranks all work (the ranks also do the CPU pair
-   preparation, which is the bottleneck); several GPUs per machine need one
-   rank per GPU with `CUDA_VISIBLE_DEVICES` set per rank by the launcher. With
-   `backend=None` the plan picks the GPU when one is usable ("How Stage 2 is
-   chosen"); `SM_DEVICE=cpu` or `backend='cpu'` keeps the CPU. On the GPU each
-   pass sums one rupture: a list of ruptures runs as consecutive passes.
+   spectra on the device it sees; ranks of one machine share its GPU, and the
+   device memory must hold every rank's share (its receivers' spectra, one
+   level of node spectra and its batches; each rank checks before computing,
+   and eight ranks on an 8 GB card did not fit). The ranks prepare the pairs on
+   the CPU (the bottleneck) and accumulate the receiver sums on the device.
+   On machines with several GPUs the launcher maps ranks to devices
+   (`CUDA_VISIBLE_DEVICES` per rank). With `backend=None` the plan picks the
+   GPU when one is usable ("How Stage 2 is chosen"); `SM_DEVICE=cpu` or
+   `backend='cpu'` keeps the CPU, and an explicit `backend` wins over the plan.
+   On the GPU each pass sums one rupture: a list of ruptures runs as
+   consecutive passes.
 5. **What you should see.** Rank 0 prints one line per Stage 2:
    `[Stage 2 freq] 331 stations x 16 sources, N 8192, nf 898 (complex64, truncated, gpu, NVIDIA GeForce RTX 4050 Laptop GPU, kernel 0.0 s, 94 MB), 1 ranks: 0.7 s (...)`.
    `kernel` is the device time of the sum (CUDA events), the MB figure the
@@ -497,15 +501,16 @@ buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
 - **`backend='gpu'`** (`stage2_freq`, CuPy `RawKernel`): `cupy` is imported
   inside `stage2_freq` only when asked, never at module import; the function
   raises `RuntimeError` (no cupy, no device, not enough free device memory)
-  instead of falling back, because the planner decides the backend. Called
-  directly with several ruptures and no plan it raises `ValueError` (one rupture
-  per pass on the device; `run_inter` splits the list through the plan). The own
+  instead of falling back, on every rank alike when one rank fails (an
+  explicit `backend` or the plan chooses it). Called directly with several
+  ruptures and no plan it raises `ValueError` (one rupture per pass on the
+  device; `run_inter` splits the list through the plan). The own
   receiver spectra, the node spectra of a level (uploaded once per level), the
   checkpoints and the final inverse FFT are on the device; the writer path
   (`Isend` to rank 0, arrival order) is the CPU one. Equals the CPU path to
-  1.3e-7 (X5); `tests/engine/test_stage2_freq_gpu.py` and
+  1.3e-7 (test box of `test_stage2_freq.py`); `tests/engine/test_stage2_freq_gpu.py` and
   `mpi_stage2_freq_gpu.py` skip without a device. The CuPy wheel must match the
-  CUDA driver (`cupy-cuda13x` on this PC) and needs `libcufft` of that version.
+  CUDA driver (`cupy-cuda13x` for a CUDA 13 driver) and needs `libcufft` of that version.
 
 ## Validation summary
 
@@ -519,7 +524,7 @@ buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
   correlation 0.975–0.988, response spectra 0.5–5 s median ratio 0.97–0.99.
 - Cost of that box (dt 0.005 s, 10 Hz, 64 processes): Stage 1 34 min
   (10.7 GB database), Stage 2 38 min (7.7 GB output).
-- `stage2='freq'` (`tests/engine/test_stage2_freq.py`, B21 X5 model): against
+- `stage2='freq'` (`tests/engine/test_stage2_freq.py`: 331 receivers, 16 sources, 12.5 Hz): against
   the exact-placement reference 3.9e-7 (velocity), 1.1e-6 (acceleration); time
   path against it 3.0e-4; complex64 against complex128 3.9e-7; `'direct'` node
   spectrum 1.6e-4. 4 ranks against 1 rank: 3e-16 (complex128).
