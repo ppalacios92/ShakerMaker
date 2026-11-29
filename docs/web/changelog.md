@@ -11,6 +11,10 @@ Fixes from the review of the upstream pull requests; no change of the numbers of
   generation: a checkpoint of another run, or files of different generations (a run stopped
   while they were written), raise the same `ValueError` on every rank instead of mixing
   spectra or hanging a collective.
+- **One rank failing.** An error of one rank in the frequency Stage 2 (a read, the per-source
+  work, a checkpoint write, a write of rank 0, the final inverse FFT) is gathered every source
+  level: all ranks release the shared memory and raise the same `RuntimeError` naming the
+  failing rank, instead of the others waiting in a collective or a receive.
 - **GPU backend.** The device setup is agreed by every rank (one rank without a usable device
   stops all of them with the same `RuntimeError`); one device buffer of the largest source
   level is allocated once (two levels were on the device at a level change); ranks without
@@ -29,6 +33,9 @@ Fixes from the review of the upstream pull requests; no change of the numbers of
   the layered crust; cases, thresholds and the media are documented without project names.
 - **Tests.** The frequency references ask for the CPU backend (with a usable GPU the plan
   picked the device for them); the 7-distance core calls are compared with stored values.
+- **Cluster environment.** `tools/dev/esmeralda_env.sh` is now `tools/dev/cluster_env.sh`,
+  site-neutral: the library stack of the nodes goes in the optional `LIB_STACK` variable (no
+  default path).
 - **Docs.** What `SM_DEVICE` governs against an explicit `backend`, the device memory of
   ranks sharing a GPU, and the test models named by their properties.
 
