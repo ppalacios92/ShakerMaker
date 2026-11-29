@@ -59,7 +59,12 @@ Other sources:
   must not be mixed in one campaign. Stage 1 stamps the GF file with
   `attrs['gf_db_version'] = GF_DATABASE_VERSION` (2, `gf_database.py`);
   a file without it is version 1 (the old core). Stage 2 reads both
-  (`tests/engine/test_gf_db_version.py`).
+  (`tests/engine/test_gf_db_version.py`). Stage 2 takes the stored source
+  level within `DEPTH_MATCH_KM` = 1e-6 km of each source depth
+  (`gf_database.grid_lookup`, both Stage 2 paths): a database written under
+  numpy 1.26 has levels 6.9e-8 km off the depths a numpy 2 script computes
+  from float32 data (`tests/engine/test_gf_version1_read.py`); farther than
+  that, `ValueError: source depth ... outside the tensor grid`.
 
 ## Signature (tensor scheme, the relevant arguments)
 
