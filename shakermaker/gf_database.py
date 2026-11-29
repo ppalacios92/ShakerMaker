@@ -47,6 +47,26 @@ GF_DATABASE_VERSION = 2
 TAG_TASK, TAG_RES = 71, 72
 
 
+def _require_hdf5plugin(store):
+    """store='zstd'/'zfp<bits>' need the optional hdf5plugin package.
+
+    Checked eagerly, identically on every rank, before any MPI dispatch: Stage 1's
+    worker ranks block in comm.recv() as soon as they're spawned (see stage01_tensor),
+    so an ImportError raised later only on rank 0 (inside _stage01_exact_streamed,
+    once it starts writing the database) would leave every worker waiting forever
+    instead of the job aborting.
+    """
+    if store == "zstd" or store.startswith("zfp"):
+        try:
+            import hdf5plugin  # noqa: F401
+        except ImportError as exc:
+            raise ImportError(
+                f"run_inter(..., store={store!r}) needs the optional 'hdf5plugin' "
+                "package for its compressed Green's-function database "
+                "(pip install hdf5plugin). Use store='f32' to avoid this dependency."
+            ) from exc
+
+
 def _levels(z, tol):
     """Depth levels: sorted unique depths grouped greedily within tol (km).
 
@@ -324,6 +344,7 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
     see decimation(); the filter half-length is added to the stored samples so the
     rebuilt nkeep samples are exact up to the end.
     """
+    _require_hdf5plugin(store)
     from shakermaker import shakermaker as smod
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
     t_begin = perf_counter()
