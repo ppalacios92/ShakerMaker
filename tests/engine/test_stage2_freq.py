@@ -1,6 +1,6 @@
 """run_inter scheme='tensor', stage2='freq' against an exact reference and the time path.
 
-The model of B21 X5: STG crust, DRM box of 331 nodes at 5 m, 16 point sources in
+The model: a four-layer crust, DRM box of 331 nodes at 5 m, 16 point sources in
 layer 3 with discrete STFs of 0.4-0.8 s and rupture times 0-2 s, band 12.5 Hz at
 dt 0.005 (freq_cut 15.625: decimated database, q = 4, as production at 25 Hz), zfp20.
 
@@ -158,14 +158,14 @@ def _reference(m, db):
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
-    db = str(tmp_path_factory.mktemp("x5") / "gf")
+    db = str(tmp_path_factory.mktemp("box") / "gf")
     out = {}
     w = _Capture("unused")
     _model().run_inter(stage='all', h5_database_name=db, writer=w, stage2='time', **RUN)
     out["time"] = _traces(w.data)
     for name, kw in {"freq": {}, "c128": dict(precision='complex128'), "direct": dict(node_spectrum='direct')}.items():
         w = _Capture("unused")
-        _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', **kw, **RUN)
+        _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', backend='cpu', **kw, **RUN)
         out[name] = _traces(w.data)
         out[name + "_t"] = {i: v[3] for i, v in w.data.items()}
     out["ref"] = _reference(_model(), db)
@@ -242,6 +242,88 @@ def test_plan_with_receiver_blocks_is_refused(runs):
                     plan={"stage2": {"receivers_per_proc": 1}}, showProgress=False)
 
 
+def test_resume_level_decisions():
+    from shakermaker.stage2_freq import resume_level
+    assert resume_level([("missing", -1)] * 3, "d") == 0
+    assert resume_level([("ok", 4)] * 3, "d") == 4
+    with pytest.raises(ValueError, match="different generations"):
+        resume_level([("ok", 4), ("ok", 2), ("ok", 4)], "d")           # one rank an older generation
+    with pytest.raises(ValueError, match="different generations"):
+        resume_level([("ok", 4), ("missing", -1)], "d")                 # one file missing
+    with pytest.raises(ValueError, match="another run"):
+        resume_level([("ok", 4), ("other", -1)], "d")
+
+
+class _StopAtFirstLevel(Exception):
+    pass
+
+
+def _interrupted(db, out, plan=None, model=None):
+    """stage2_freq stopped after its first source depth level: the checkpoint stays in <out>.ckpt."""
+    import shakermaker.stage2_freq as s2
+    m = model or _model()
+    m._crust.depth_tol = 1e-6
+    saved = s2._after_level
+    s2._after_level = lambda r, li: (_ for _ in ()).throw(_StopAtFirstLevel())
+    try:
+        with pytest.raises(_StopAtFirstLevel):
+            s2.stage2_freq(m, db, dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=_Capture(out),
+                           plan=plan, showProgress=False)
+    finally:
+        s2._after_level = saved
+
+
+def test_resume_refuses_a_checkpoint_of_another_run(runs, tmp_path):
+    from shakermaker.stage2_freq import stage2_freq
+    out = str(tmp_path / "out")
+    _interrupted(runs["db"], out)
+    assert os.path.exists(out + ".ckpt")
+    m = _model()
+    m._crust.depth_tol = 1e-6
+    ps = m._source.get_source_by_id(5)
+    ps.angles[0] += 1.0                                       # same counts and shapes, another mechanism
+    with pytest.raises(ValueError, match="another run"):
+        stage2_freq(m, runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=_Capture(out),
+                    resume=True, showProgress=False)
+    w = _Capture(out)                                         # the same run resumes and matches the clean one
+    m = _model()
+    m._crust.depth_tol = 1e-6
+    stage2_freq(m, runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=w, resume=True,
+                showProgress=False)
+    got = _traces(w.data)
+    assert all(np.array_equal(got[i], runs["freq"][i]) for i in got)
+
+
+def _with_plan(monkeypatch, **stage2):
+    """run_inter with the planner's plan changed in its stage2 entries."""
+    from shakermaker import planner
+    real = planner.plan_run_inter
+
+    def plan(*args, **kw):
+        p = real(*args, **kw)
+        p["stage2"].update(stage2)
+        return p
+    monkeypatch.setattr(planner, "plan_run_inter", plan)
+
+
+def test_run_inter_passes_the_plan_checkpoints(runs, tmp_path, monkeypatch):
+    import shakermaker.stage2_freq as s2
+    for fraction, kept in ((0.0, False), (0.05, True)):
+        _with_plan(monkeypatch, checkpoint_fraction=fraction)
+        out = str(tmp_path / f"out{fraction}")
+        monkeypatch.setattr(s2, "_after_level", lambda r, li: (_ for _ in ()).throw(_StopAtFirstLevel()))
+        with pytest.raises(_StopAtFirstLevel):
+            _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture(out), stage2='freq', **RUN)
+        assert os.path.exists(out + ".ckpt") == kept
+        monkeypatch.undo()
+
+
+def test_run_inter_passes_the_plan_capacity(runs, monkeypatch):
+    _with_plan(monkeypatch, receiver_block=1)
+    with pytest.raises(ValueError, match="blocks"):
+        _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture("unused"), stage2='freq', **RUN)
+
+
 def _one_pass(db, tmp_path, **kw):
     ws = [_Capture(str(tmp_path / f"rup{k}")) for k in range(len(RUPTURES))]
     _model().run_inter(stage=2, h5_database_name=db, stage2='freq',
@@ -297,3 +379,54 @@ def test_rupture_errors(runs, tmp_path):
             _model().run_inter(h5_database_name=db, **args)
     with pytest.raises(ValueError):
         _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[], **RUN)
+
+
+def _shifted(fault, dx):
+    """The fault's point sources moved by dx km in x (every one of them)."""
+    pts = [fault.get_source_by_id(i) for i in range(fault.nsources)]
+    return FaultSource([PointSource(np.array(ps.x) + np.array([dx, 0.0, 0.0]), ps.angles, tt=ps.tt, stf=ps.stf)
+                        for ps in pts], {"name": "shifted"})
+
+
+def test_ruptures_checked_against_the_model(runs, tmp_path):
+    db = runs["db"]
+    with pytest.raises(ValueError, match="not those of the model"):             # one rupture, moved
+        _model().run_inter(stage=2, h5_database_name=db, stage2='freq',
+                           ruptures=[(_shifted(_fault(21), 0.002), _Capture(str(tmp_path / "a")))], **RUN)
+    moved = [(_shifted(_fault(seed), 0.002), _Capture(str(tmp_path / f"b{seed}"))) for seed in (21, 22)]
+    with pytest.raises(ValueError, match="not those of the model"):             # all moved alike
+        _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=moved, **RUN)
+
+
+def test_several_ruptures_need_their_own_writers(runs, tmp_path):
+    db = runs["db"]
+    w1, w2 = _Capture(str(tmp_path / "w1")), _Capture(str(tmp_path / "w2"))
+    cases = (([(_fault(21), w1), (_fault(22), None)], "writer=None"),
+             ([(_fault(21), w1), (_fault(22), w1)], "one writer object"),
+             ([(_fault(21), w1), (_fault(22), _Capture(str(tmp_path / "w1")))], "same output file"))
+    for ruptures, match in cases:
+        with pytest.raises(ValueError, match=match):
+            _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=ruptures, **RUN)
+    _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[(_fault(21), None)], **RUN)
+    _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[(_fault(21), w2)], **RUN)
+
+
+def test_run_inter_plans_the_ruptures(runs, tmp_path, monkeypatch):
+    import shakermaker.stage2_freq as s2
+    ruptures = [(_fault(*r), _Capture(str(tmp_path / f"r{k}"))) for k, r in enumerate(RUPTURES)]
+    plan = _model().run_inter(stage=2, h5_database_name=runs["db"], stage2='freq', ruptures=ruptures,
+                              dry_run=True, **RUN)
+    assert plan["problem"]["n_ruptures"] == len(RUPTURES) and plan["stage2"]["ruptures_per_pass"] >= 1
+    _with_plan(monkeypatch, ruptures_per_pass=1)                  # a budget of one rupture per pass
+    calls, real = [], s2.stage2_freq
+
+    def counted(*args, **kw):
+        calls.append(len(kw.get("ruptures") or []))
+        return real(*args, **kw)
+    monkeypatch.setattr(s2, "stage2_freq", counted)
+    ws = [_Capture(str(tmp_path / f"p{k}")) for k in range(len(RUPTURES))]
+    _model().run_inter(stage=2, h5_database_name=runs["db"], stage2='freq',
+                       ruptures=[(_fault(*r), w) for r, w in zip(RUPTURES, ws)], **RUN)
+    assert calls == [len(RUPTURES)] + [1] * len(RUPTURES)        # run_inter's call, then one pass per rupture
+    monkeypatch.undo()
+    assert _worst([_traces(w.data) for w in ws], _one_pass(runs["db"], tmp_path)) <= 1e-6
