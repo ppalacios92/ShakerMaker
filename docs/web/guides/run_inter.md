@@ -322,7 +322,7 @@ median), and from `run` with the same cut by 2.6e-4. A taper that starts lower
 (at the band edge) lowers that peak but moves the error into the top of the
 band and compares worse with SW4, so the cosine taper from `freq_cut` stays.
 
-For validation-grade references, two settings reduce it, at a cost:
+The default, 2.5 × band, is the third row; the other settings, at their cost:
 
 | Setting | Leak at the core (one V7 pair) | V7 vs `run` without a cut (median / max) | V1-V4 against SW4 | Stage 1 cost |
 |---|---|---|---|---|
