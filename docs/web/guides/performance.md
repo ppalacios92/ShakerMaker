@@ -365,8 +365,8 @@ running on the machine):
 |---|---|
 | kernel per pair, complex64, `nf` 7 168 / 4 480 | 148 / 62 µs (complex128: 183 / 130 µs) |
 | node spectrum, truncated (production size: N 65 536, q 4, float32) | 4.8 ms per node (direct: 0.28 ms) |
-| node spectrum, truncated (X5: N 8 192) | 0.28 ms per node (direct: 0.033 ms) |
-| X5 box (331 receivers, 16 sources), Stage 2 after the first call | time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s |
+| node spectrum, truncated (test box of `test_stage2_freq.py`: N 8 192) | 0.28 ms per node (direct: 0.033 ms) |
+| test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first call | time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s |
 
 The kernel tabulates phase × STF per pair (complex128 recurrence restarted
 every 256 bins) and then runs a branch-free loop that numba vectorises with
@@ -379,19 +379,19 @@ sources for them: no `Reduce` of the receiver spectra (1.4 GB per process for a
 production box), no second copy on rank 0, and a process that finishes sends its
 receivers to rank 0 at once, so a slow node delays only its own receivers. The price
 is that every process walks every source (STF spectrum, mechanism, stencils and
-arrival times), which on a small box costs more than it saves: on X5 (331
+arrival times), which on a small box costs more than it saves: on the test box (331
 receivers, 16 sources) Stage 2 after the first call took 0.66-1.16 s with 4 ranks
 and 0.92-1.05 s with 5 (source split, PR84a: 0.36-0.52 s and 0.47-0.69 s; same
 machine, load 10-23). The ranks of a machine compute the node spectra of a source
 depth together, in one shared-memory window, and move from one depth to the next
 together. A checkpoint is `n_own × 3 × nf × 8` bytes per process (1.8 MB per rank
-for X5 with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
+for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
 
 **Several ruptures per pass** (`ruptures=`). Per pair the 4 distance nodes are
 combined once for all ruptures, then each rupture adds its own phase × STF and
 mechanism; the database, the node spectra, the stencils and the arrival times are
 shared. Kernel per pair at `nf` 7 168 (complex64): 242 µs with 1 rupture, 153 µs
-per rupture with 3, 104 with 8 (`nf` 4 480: 132, 85, 83). X5 box, one pass, after
+per rupture with 3, 104 with 8 (`nf` 4 480: 132, 85, 83). Test box (331 receivers, 16 sources), one pass, after
 the first call (load 16-19):
 
 | Ruptures | 1 rank: pass / per rupture | 4 ranks: pass / per rupture |
@@ -400,8 +400,8 @@ the first call (load 16-19):
 | 3 | 2.09 s / 0.70 s | 1.45 s / 0.48 s |
 | 8 | 3.23 s / 0.40 s | 3.11 s / 0.39 s |
 
-Memory grows by `U` only: `n_rup × n_own × 3 × nf × 8` bytes per process (X5, 1
-rank: 7.1 MB per rupture).
+Memory grows by `U` only: `n_rup × n_own × 3 × nf × 8` bytes per process (test box,
+1 rank: 7.1 MB per rupture).
 
 **Arrival times.** `core.subtravn` computes the first arrivals of all the receivers of
 one source and receiver depth in one call, bit-identical to the call per pair. It saves
@@ -413,7 +413,7 @@ to repeat per distance.
 The same kernel as a CUDA thread per (receiver, bin), looping over the sources
 of a batch, so the receiver spectra are read and written once per batch and
 the node spectra are served from the L2 cache (about 45 receivers share each
-node). Measured on the RTX 4050 Laptop GPU (6 GB) of this PC through the
+node). Measured on an RTX 4050 Laptop GPU (6 GB) through the
 module's kernel, 8 179 receivers, one source-depth level of 3 240 nodes on the
 device:
 
@@ -427,7 +427,7 @@ device:
 
 A box of 32 768 sources is therefore about 42 min of kernel time on this card
 (the CPU preparation of the pairs, `_subtrav_t0` per pair, is the limit until
-it is vectorised). X5 box (331 receivers, 16 sources), Stage 2 after the first
+it is vectorised). Test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first
 call: 0.68 s on the GPU against 0.84 s on one CPU thread; the first call adds
 about 1.5 s of kernel compilation. GPU and CPU results agree to 1.3e-7 of the
 peak (both complex64), and the GPU result is bit-identical between runs.
@@ -437,7 +437,7 @@ peak (both complex64), and the GPU result is bit-identical between runs.
 `run_inter` starts with a resource plan (`shakermaker/planner.py`). The user
 fixes the physics (`dt`, band, `freq_cut`, `tmax`, sources, box, tolerances);
 the planner detects what the machine or the job offers, applies an optional
-policy and prints one line on rank 0 (here the N2_s2 box, 8 179 receivers and
+policy and prints one line on rank 0 (here a DRM box of 8 179 receivers and
 4 096 subfaults at 25 Hz, on one Slurm node of 16 processes and 58 GB):
 
 ```
@@ -464,7 +464,7 @@ then the environment, then the defaults (everything `auto`):
 
 | Key | Environment | Values | Meaning |
 |---|---|---|---|
-| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | `cpu` never imports CuPy; `gpu` fails if no GPU is usable |
+| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | what the planner may use: `cpu` does not probe the GPU (no CuPy import in the planner); `gpu` fails if no GPU is usable. The Stage 2 backend is the `backend` argument of `run_inter` |
 | `procs_per_node` | `SM_PROCS_PER_NODE` | integer | processes per machine, for the memory and thread split |
 | `threads` | `SM_THREADS` | integer | OpenMP threads of Stage 1 and threads of Stage 2 per process |
 | `mem_gb` | `SM_MEM_GB` | GB | memory per machine available to the job |
