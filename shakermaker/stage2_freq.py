@@ -148,6 +148,56 @@ def _after_level(rank, level):
     """Called by every rank after each source depth level (a hook for tests)."""
 
 
+def run_fingerprint(srcs, stations, crust, gt, ds, options):
+    """SHA-256 of everything the accumulated spectra of a checkpoint depend on.
+
+    The sources (position, mechanism, rupture time, STF samples), the receiver coordinates, the crust, the
+    database (every attribute of the map's tensor group, the stored source and receiver levels and distances,
+    the shape of the Green's functions) and the numerical options (dt, nfft, tb, tmin, tmax, precision,
+    spectrum mode, bins, FFT size, number of ranks). The same on every rank."""
+    import hashlib
+    h = hashlib.sha256()
+
+    def add(*arrays):
+        for a in arrays:
+            a = np.ascontiguousarray(np.asarray(a, dtype=np.float64))
+            h.update(repr(a.shape).encode()); h.update(a.tobytes())
+
+    for ps in srcs:
+        add(ps.x, ps.angles, [ps.tt], ps.stf.t, ps.stf.data)
+    add(np.array([st.x for st in stations], dtype=np.float64))
+    add(crust._d, crust._a, crust._b, crust._rho, crust._qa, crust._qb)
+    for key in sorted(gt.attrs):
+        h.update(key.encode()); h.update(np.asarray(gt.attrs[key]).tobytes())
+    for gi in range(int(gt.attrs["ngrids"])):
+        add(gt[f"g{gi}"]["zs"][:], gt[f"g{gi}"]["dh"][:])
+    add(gt["zr_lev"][:])
+    h.update(repr(tuple(ds.shape)).encode())
+    h.update(repr(options).encode())
+    return h.hexdigest()
+
+
+def resume_level(states, ckpt_dir):
+    """The level every rank resumes from, given every rank's (state, next_level) of its checkpoint.
+
+    state 'missing' (no file), 'other' (another run: inputs, database or options differ) or 'ok'. All
+    missing: 0. All 'ok' at one level: that level. Anything else raises ValueError on every rank alike
+    (the decision is taken on the gathered states), so no rank enters the collectives of the level loop
+    with a different source depth."""
+    kinds = {s for s, _ in states}
+    if kinds == {"missing"}:
+        return 0
+    if "other" in kinds:
+        raise ValueError(f"the checkpoint in {ckpt_dir} is from another run (sources, receivers, crust, database or "
+                         "Stage 2 options differ): remove it or run with resume=False")
+    levels = sorted({lv for s, lv in states if s == "ok"})
+    if kinds != {"ok"} or len(levels) != 1:
+        found = ", ".join(f"rank {r}: {s if s != 'ok' else lv}" for r, (s, lv) in enumerate(states))
+        raise ValueError(f"the checkpoints in {ckpt_dir} are of different generations ({found}): an earlier run "
+                         "stopped while they were written; remove the folder and run with resume=False")
+    return levels[0]
+
+
 GPU_BATCH = 256            # sources per upload and kernel launch
 GPU_BLOCK = (32, 8)        # threads per block: bins x receivers
 GPU_IRFFT_BYTES = 256 * 2**20   # device work area of one inverse FFT chunk
@@ -225,6 +275,32 @@ def gpu_device(need_bytes):
     return cupy, name
 
 
+def check_ruptures(model, ruptures):
+    """Raise ValueError before anything is computed or opened when a list of ruptures cannot run.
+
+    Every rupture needs the point sources of the model, in number and in order, at the same positions (the
+    database was built for them). With several ruptures every one needs its own writer (writer=None would leave
+    only the last rupture's responses on the stations), distinct writer objects and distinct output files."""
+    positions = np.array([model._source.get_source_by_id(i).x for i in range(model._source.nsources)])
+    for k, r in enumerate(ruptures):
+        n = r.source.nsources
+        if n != len(positions) or not np.array_equal(
+                np.array([r.source.get_source_by_id(i).x for i in range(n)]), positions):
+            raise ValueError(f"rupture {k}: its point sources are not those of the model (count and positions, "
+                             "in order): the database was built for the model's sources")
+    if len(ruptures) > 1:
+        missing = [k for k, r in enumerate(ruptures) if r.writer is None]
+        if missing:
+            raise ValueError(f"several ruptures need one writer each (rupture {missing[0]} has writer=None): "
+                             "the responses of a rupture without a writer would be overwritten by the next one")
+        if len({id(r.writer) for r in ruptures}) < len(ruptures):
+            raise ValueError("several ruptures share one writer object: give every rupture its own writer")
+        names = [getattr(r.writer, "filename", None) for r in ruptures]
+        named = [n for n in names if isinstance(n, str) and n]
+        if len(set(named)) < len(named):
+            raise ValueError("several ruptures write to the same output file: give every rupture its own file")
+
+
 def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
     """FFT length N (a multiple of q, N / q a power of two) with N dt >= tmax - tmin +
     nkeep dt + stf_duration, and at least the nstored samples of the database."""
@@ -267,7 +343,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         raise ValueError("backend='gpu' needs precision='complex64'")
     if ruptures is None:
         ruptures = [Rupture(model._source, writer)]
-    ruptures = [Rupture(*r) for r in ruptures]
+    else:
+        ruptures = [Rupture(*r) for r in ruptures]
+        check_ruptures(model, ruptures)                # every rank alike, before any pass or output
     stage2_plan = (plan or {}).get("stage2", {})
     per_pass = stage2_plan.get("ruptures_per_pass") or len(ruptures)
     if len(ruptures) > per_pass:                    # U of all of them does not fit: several passes
@@ -275,8 +353,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             c = stage2_freq(model, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer_mode=writer_mode, precision=precision, node_spectrum=node_spectrum,
                             bins=bins, plan=plan, resume=resume, ruptures=ruptures[k:k + per_pass],
-                            backend=backend,
-                            showProgress=showProgress)
+                            backend=backend, showProgress=showProgress)
         return c
     if backend == 'gpu' and len(ruptures) > 1:
         raise ValueError("backend='gpu' sums one rupture per pass (plan ruptures_per_pass=1)")
@@ -308,12 +385,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     dsh = hg["thead"] if "thead" in hg else None
     nsrc, nsta, n_rup = ruptures[0].source.nsources, model._receivers.nstations, len(ruptures)
     rup_srcs = [[r.source.get_source_by_id(i) for i in range(r.source.nsources)] for r in ruptures]
-    srcs = rup_srcs[0]                              # positions, the same in every rupture
-    positions = np.array([ps.x for ps in srcs])
-    for rs in rup_srcs[1:]:
-        if len(rs) != nsrc or not np.array_equal(np.array([ps.x for ps in rs]), positions):
-            hm.close(); hg.close()
-            raise ValueError("every rupture needs the same point sources at the same positions")
+    srcs = rup_srcs[0]                              # positions, the same in every rupture (check_ruptures)
     stations = [model._receivers.get_station_by_id(i) for i in range(nsta)]
     rx = np.array([s.x for s in stations], dtype=np.float64)
     r_lev = np.array([int(np.argmin(np.abs(zr_lev - z))) for z in rx[:, 2]])
@@ -387,9 +459,22 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                          for lv in levels)
         batch_bytes = GPU_BATCH * (n_own * 56 + nf * 8)
         need = n_own * 3 * nf * 8 + level_rows * 8 * nf * 8 + batch_bytes + 3 * GPU_IRFFT_BYTES
-        cupy, gpu_name = gpu_device(need)
+        # every rank sets up its device, then all agree: one rank without a usable device stops all of them alike
+        try:
+            cupy, gpu_name = gpu_device(need)
+            failure = None
+        except RuntimeError as exc:
+            failure = str(exc)
+        every = comm.allgather(failure) if use_mpi and nprocs > 1 else [failure]
+        failures = [(r, f) for r, f in enumerate(every) if f]
+        if failures:
+            hm.close(); hg.close()
+            raise RuntimeError("backend='gpu' is not usable on every rank: "
+                               + "; ".join(f"rank {r}: {f}" for r, f in failures))
         gpu_kernel = _gpu_kernel(cupy)
-        d_level = [None]                                   # node spectra of the current level on the device
+        # node spectra of the current level: one buffer of the largest level, allocated once (the preflight
+        # counts one level, so two must never be on the device at the same time); none without own receivers
+        d_level = cupy.empty((level_rows, 8, nf), np.complex64) if n_own else None
         b_kf = np.full((GPU_BATCH, n_own), -1, np.int32)
         b_w = np.zeros((GPU_BATCH, n_own, 4), np.float32)
         b_coef = np.zeros((GPU_BATCH, n_own, 7), np.float32)
@@ -401,7 +486,8 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         def launch():
             """Upload the batch and add its sources to U (asynchronous; events time the kernel)."""
             nonlocal n_batch
-            if n_batch == 0:
+            if n_batch == 0 or n_own == 0:                 # no own receivers: nothing to add on the device
+                n_batch = 0
                 return
             t1 = perf_counter()
             args = [cupy.asarray(arr_[:n_batch]) for arr_ in (b_kf, b_w, b_coef, b_tau, b_s)]
@@ -409,7 +495,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             t1 = perf_counter()
             start, stop = cupy.cuda.Event(), cupy.cuda.Event()
             start.record()
-            gpu_kernel(grid_dim, GPU_BLOCK, (d_u, d_level[0], args[4], args[0], args[1], args[2], args[3],
+            gpu_kernel(grid_dim, GPU_BLOCK, (d_u, d_level, args[4], args[0], args[1], args[2], args[3],
                                              np.float64(dw), np.int32(n_batch), np.int32(n_own), np.int32(nf)))
             stop.record()
             events.append((start, stop))
@@ -431,15 +517,28 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     ckpt_dir = comm2.bcast(ckpt_dir if rank == 0 else None, root=0) if mpi else ckpt_dir
     ckpt_file = os.path.join(ckpt_dir, f"rank{rank:04d}.npz")
     meta = np.array([nsta, nsrc, nprocs, nf, n_fft, cdtype.itemsize, n_rup])
+    # every rupture's sources, in the order of the list: a reordered list of the same ruptures is another run
+    fingerprint = run_fingerprint([ps for rs in rup_srcs for ps in rs], stations, model._crust, gt, ds,
+                                  (dt, nfft, tb, tmin, tmax, precision, node_spectrum, bins, nf, n_fft, nprocs, n_rup))
     first = 0
-    if resume and os.path.exists(ckpt_file):
-        with np.load(ckpt_file) as z:
-            if np.array_equal(z["meta"], meta) and np.array_equal(z["own"], own):
-                big_u[:] = z["u"]
-                first = int(z["next_level"])
-        if first == 0:
-            print(f"[Stage 2 freq] rank {rank}: the checkpoint in {ckpt_dir} is from another run; "
-                  "starting from the first source", flush=True)
+    if resume:
+        state, level, saved = "missing", -1, None
+        if os.path.exists(ckpt_file):
+            state = "other"
+            with np.load(ckpt_file) as z:
+                if ("fingerprint" in z.files and str(z["fingerprint"]) == fingerprint
+                        and np.array_equal(z["own"], own) and z["u"].shape == big_u.shape):
+                    state, level, saved = "ok", int(z["next_level"]), z["u"]
+        states = comm2.allgather((state, level)) if mpi else [(state, level)]
+        try:
+            first = resume_level(states, ckpt_dir)
+        except ValueError:
+            hm.close(); hg.close()
+            raise
+        if first > 0:
+            big_u[:] = saved
+        elif rank == 0:
+            print(f"[Stage 2 freq] no checkpoint in {ckpt_dir}: starting from the first source", flush=True)
     if ckpt_every > 0 and first < len(levels):
         os.makedirs(ckpt_dir, exist_ok=True)
     if backend == 'gpu':
@@ -521,9 +620,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     for li in range(first, len(levels)):
         zs = srcs[levels[li][0]].x[2]
         blocks, arr, win, start = level_spectra(zs)
-        if backend == 'gpu':
+        if backend == 'gpu' and n_own:
             t1 = perf_counter()
-            d_level[0] = cupy.asarray(arr)                 # the whole level once; the batches index into it
+            d_level[:len(arr)].set(np.ascontiguousarray(arr))   # the whole level once; the batches index into it
             c['upload'] += perf_counter() - t1
         for j_s in levels[li]:
             ps = srcs[j_s]
@@ -590,7 +689,8 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
             t1 = perf_counter()
             tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
-            np.savez(tmp, u=d_u.get()[None] if backend == 'gpu' else big_u, own=own, meta=meta, next_level=li + 1)
+            np.savez(tmp, u=d_u.get()[None] if backend == 'gpu' else big_u, own=own, meta=meta,
+                     fingerprint=fingerprint, next_level=li + 1)
             os.replace(tmp, ckpt_file)
             since_ckpt = 0
             c['ckpt'] += perf_counter() - t1
