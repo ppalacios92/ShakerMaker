@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.2.1
+
+Fixes from the review of the upstream pull requests; no change of the numbers of a run that
+2.2.0 completed.
+
+- **Frequency Stage 2 checkpoints.** Every checkpoint carries a fingerprint of the run
+  (sources with mechanisms, rupture times and STF samples, receivers, crust, database,
+  Stage 2 options, the ordered list of ruptures). With `resume=True` all ranks agree on one
+  generation: a checkpoint of another run, or files of different generations (a run stopped
+  while they were written), raise the same `ValueError` on every rank instead of mixing
+  spectra or hanging a collective.
+- **GPU backend.** The device setup is agreed by every rank (one rank without a usable device
+  stops all of them with the same `RuntimeError`); one device buffer of the largest source
+  level is allocated once (two levels were on the device at a level change); ranks without
+  receivers launch nothing.
+- **Several ruptures.** Every rupture is checked against the model's point sources (count and
+  ordered positions); several ruptures need their own writers and output files
+  (`writer=None` would have left only the last rupture's responses).
+- **Stage 1 memory.** Core calls are budgeted with the five-factor Bessel table and the chunk
+  matrices of every OpenMP thread (`gf_database.core_memory`, also used by the planner); the
+  chunk of the wavenumber sum is sized in bytes, results included.
+- **hdf5plugin.** A compressed database (`store='zstd'` / `'zfp<bits>'`) without the
+  optional `hdf5plugin` raises a clear `ImportError` on every rank before Stage 1 and before
+  the time Stage 2 (from José Abell's upstream fix 08a4af3).
+- **Validation.** A configured threshold whose metric is missing fails instead of passing;
+  the reference engines are not scored against comparison thresholds; the V5 R4 case uses
+  the layered crust; cases, thresholds and the media are documented without project names.
+- **Tests.** The frequency references ask for the CPU backend (with a usable GPU the plan
+  picked the device for them); the 7-distance core calls are compared with stored values.
+- **Docs.** What `SM_DEVICE` governs against an explicit `backend`, the device memory of
+  ranks sharing a GPU, and the test models named by their properties.
+
 ## 2.2.0
 
 **Two engines remain.**
