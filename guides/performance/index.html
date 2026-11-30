@@ -2911,7 +2911,7 @@ too.</p>
 <p>With the Bessel factors in a table, the sum over wavenumber of every frequency
 is a product of the kernel coefficients (frequency x wavenumber) with the Bessel
 factors (wavenumber x distance). <code>subfk</code> now computes it per chunk of
-frequencies (about 4 MB of coefficients per OpenMP thread). The product is a
+<code>mchunk</code> frequencies. The product is a
 plain loop that adds the wavenumbers in increasing order for every element, so
 one distance gives the same result whether it is computed alone or with others,
 and for any number of threads. Stage 1 batching and the distance candidates of
@@ -2955,6 +2955,50 @@ every database of a campaign with the same core, or rebuild them all. The GF
 file says which core built it: <code>h5py.File("&lt;root&gt;_gf.h5").attrs["gf_db_version"]</code>
 is 2 for the matrix-form core, and the attribute is missing (version 1) in a
 database made before it. Stage 2 reads both versions.</p>
+<p><strong>Memory of one core call</strong> (<code>nx</code> distances, <code>nk</code> wavenumbers of the Bessel
+table, <code>T</code> OpenMP threads), what <code>gf_database.core_memory</code> budgets for
+<code>calls_max</code> and the resource plan:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Bytes</th>
+<th>Held by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>spectra over the computed band</td>
+<td><code>nx x 9 x jtop x 8</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>returned traces and their float32 copy in Python</td>
+<td><code>2 x nx x 9 x ntout x 4</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>Bessel table (J0, J1, J2, J1/z, 2 J2/z)</td>
+<td><code>nx x nk x 5 x 4</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>the three combined traces</td>
+<td><code>3 x 2 nfft x 4</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>chunk matrices: 22 coefficient rows per frequency x <code>nk</code>, 22 result rows x <code>nx</code></td>
+<td><code>88 x mchunk x (nk + nx)</code>, at most 16 MB (<code>mchunk</code> 1 when one frequency already exceeds it)</td>
+<td><strong>every</strong> OpenMP thread</td>
+</tr>
+</tbody>
+</table>
+<p><code>mchunk</code> is chosen so that the last row stays within 16 MB; it does not change
+the result (every element adds its wavenumbers in the same order) and, between
+4 and 64 MB per thread, the time of a 400-distance call at <code>nfft</code> 4096 changes
+less than its run-to-run spread. The 16 MB per thread are the part that grows
+with the thread count: 32 threads hold 512 MB of chunk matrices whatever <code>nx</code>.</p>
 <h2 id="4-compiler-flags">4. Compiler flags<a class="headerlink" href="#4-compiler-flags" title="Permanent link">&para;</a></h2>
 <p>Fortran core rebuilt with different flags, everything else equal:</p>
 <table>
@@ -3168,11 +3212,11 @@ running on the machine):</p>
 <td>4.8 ms per node (direct: 0.28 ms)</td>
 </tr>
 <tr>
-<td>node spectrum, truncated (X5: N 8 192)</td>
+<td>node spectrum, truncated (test box of <code>test_stage2_freq.py</code>: N 8 192)</td>
 <td>0.28 ms per node (direct: 0.033 ms)</td>
 </tr>
 <tr>
-<td>X5 box (331 receivers, 16 sources), Stage 2 after the first call</td>
+<td>test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first call</td>
 <td>time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s</td>
 </tr>
 </tbody>
@@ -3187,18 +3231,18 @@ sources for them: no <code>Reduce</code> of the receiver spectra (1.4 GB per pro
 production box), no second copy on rank 0, and a process that finishes sends its
 receivers to rank 0 at once, so a slow node delays only its own receivers. The price
 is that every process walks every source (STF spectrum, mechanism, stencils and
-arrival times), which on a small box costs more than it saves: on X5 (331
+arrival times), which on a small box costs more than it saves: on the test box (331
 receivers, 16 sources) Stage 2 after the first call took 0.66-1.16 s with 4 ranks
 and 0.92-1.05 s with 5 (source split, PR84a: 0.36-0.52 s and 0.47-0.69 s; same
 machine, load 10-23). The ranks of a machine compute the node spectra of a source
 depth together, in one shared-memory window, and move from one depth to the next
 together. A checkpoint is <code>n_own × 3 × nf × 8</code> bytes per process (1.8 MB per rank
-for X5 with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).</p>
+for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).</p>
 <p><strong>Several ruptures per pass</strong> (<code>ruptures=</code>). Per pair the 4 distance nodes are
 combined once for all ruptures, then each rupture adds its own phase × STF and
 mechanism; the database, the node spectra, the stencils and the arrival times are
 shared. Kernel per pair at <code>nf</code> 7 168 (complex64): 242 µs with 1 rupture, 153 µs
-per rupture with 3, 104 with 8 (<code>nf</code> 4 480: 132, 85, 83). X5 box, one pass, after
+per rupture with 3, 104 with 8 (<code>nf</code> 4 480: 132, 85, 83). Test box (331 receivers, 16 sources), one pass, after
 the first call (load 16-19):</p>
 <table>
 <thead>
@@ -3226,8 +3270,8 @@ the first call (load 16-19):</p>
 </tr>
 </tbody>
 </table>
-<p>Memory grows by <code>U</code> only: <code>n_rup × n_own × 3 × nf × 8</code> bytes per process (X5, 1
-rank: 7.1 MB per rupture).</p>
+<p>Memory grows by <code>U</code> only: <code>n_rup × n_own × 3 × nf × 8</code> bytes per process (test box,
+1 rank: 7.1 MB per rupture).</p>
 <p><strong>Arrival times.</strong> <code>core.subtravn</code> computes the first arrivals of all the receivers of
 one source and receiver depth in one call, bit-identical to the call per pair. It saves
 only the call overhead (1.04-1.09 times faster, 34-37 µs per distance): the cost is the
@@ -3237,7 +3281,7 @@ to repeat per distance.</p>
 The same kernel as a CUDA thread per (receiver, bin), looping over the sources
 of a batch, so the receiver spectra are read and written once per batch and
 the node spectra are served from the L2 cache (about 45 receivers share each
-node). Measured on the RTX 4050 Laptop GPU (6 GB) of this PC through the
+node). Measured on an RTX 4050 Laptop GPU (6 GB) through the
 module's kernel, 8 179 receivers, one source-depth level of 3 240 nodes on the
 device:</p>
 <table>
@@ -3278,7 +3322,7 @@ device:</p>
 </table>
 <p>A box of 32 768 sources is therefore about 42 min of kernel time on this card
 (the CPU preparation of the pairs, <code>_subtrav_t0</code> per pair, is the limit until
-it is vectorised). X5 box (331 receivers, 16 sources), Stage 2 after the first
+it is vectorised). Test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first
 call: 0.68 s on the GPU against 0.84 s on one CPU thread; the first call adds
 about 1.5 s of kernel compilation. GPU and CPU results agree to 1.3e-7 of the
 peak (both complex64), and the GPU result is bit-identical between runs.</p>
@@ -3286,7 +3330,7 @@ peak (both complex64), and the GPU result is bit-identical between runs.</p>
 <p><code>run_inter</code> starts with a resource plan (<code>shakermaker/planner.py</code>). The user
 fixes the physics (<code>dt</code>, band, <code>freq_cut</code>, <code>tmax</code>, sources, box, tolerances);
 the planner detects what the machine or the job offers, applies an optional
-policy and prints one line on rank 0 (here the N2_s2 box, 8 179 receivers and
+policy and prints one line on rank 0 (here a DRM box of 8 179 receivers and
 4 096 subfaults at 25 Hz, on one Slurm node of 16 processes and 58 GB):</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>
 </span></code></pre></div>
@@ -3352,7 +3396,7 @@ then the environment, then the defaults (everything <code>auto</code>):</p>
 <td><code>device</code></td>
 <td><code>SM_DEVICE</code></td>
 <td><code>auto</code>, <code>cpu</code>, <code>gpu</code></td>
-<td><code>cpu</code> never imports CuPy; <code>gpu</code> fails if no GPU is usable</td>
+<td>what the planner may use: <code>cpu</code> does not probe the GPU (no CuPy import in the planner); <code>gpu</code> fails if no GPU is usable. The Stage 2 backend is the <code>backend</code> argument of <code>run_inter</code></td>
 </tr>
 <tr>
 <td><code>procs_per_node</code></td>
@@ -3394,9 +3438,10 @@ then the environment, then the defaults (everything <code>auto</code>):</p>
 <p><strong>Decisions</strong> (<code>planner.plan</code>), with the memory per process = memory of the
 machine / processes per machine, and half of it as the budget of each stage:</p>
 <ol>
-<li>Stage 1: <code>calls_max</code> = all candidate distances of a level when
-   <code>nx x 9 x (jtop x 8 B + ntout x 4 B)</code> fits in the budget (one call per
-   level), else as many as fit; OpenMP threads = logical cores / processes per
+<li>Stage 1: <code>calls_max</code> = all candidate distances of a level when a call of
+   that many distances (the memory table of "Sum over wavenumber as a matrix
+   product", chunk matrices of every thread included) fits in the budget (one
+   call per level), else as many as fit; OpenMP threads = logical cores / processes per
    machine (the rule of section 2).</li>
 <li>Stage 2: <code>backend = gpu</code> when a GPU is present, allowed by the policy and
    the job, and the receiver spectra <code>U</code> (receivers x 3 x <code>nf</code> x 8 B) fit in

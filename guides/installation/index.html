@@ -2795,7 +2795,7 @@ used by the FFSP build step.</p>
 <strong>version-sensitive</strong>.</p>
 <h3 id="3-python-dependencies">3. Python dependencies<a class="headerlink" href="#3-python-dependencies" title="Permanent link">&para;</a></h3>
 <p>The tested stack is pinned in <code>requirements-dev.txt</code> at the repository root,
-the same file on Linux, Windows and the Esmeralda cluster:</p>
+the same file on Linux, Windows and a cluster:</p>
 <table>
 <thead>
 <tr>
@@ -3020,6 +3020,14 @@ break the parser):</p>
 <p><code>pip uninstall</code> deletes <code>sitecustomize.py</code>.
 Re-run the snippet above each time you rebuild.</p>
 </div>
+<div class="admonition warning">
+<p class="admonition-title">Known limit (2.2.0): keep oneAPI on PATH</p>
+<p><code>import shakermaker</code> adds <code>%ONEAPI_ROOT%\compiler\latest\bin</code> to the DLL search path, but in a
+bare environment (no <code>setvars.bat</code>, the folder not on <code>PATH</code>) <code>import shakermaker.core</code> still
+fails now and then with <em>"DLL load failed"</em>, with <code>sitecustomize.py</code> or without it. Until
+this is understood, keep the oneAPI compiler <code>bin</code> folder on <code>PATH</code> or run <code>setvars.bat</code>
+first.</p>
+</div>
 <h3 id="6-mpi-needs-lockingfalse">6. MPI needs <code>locking=False</code><a class="headerlink" href="#6-mpi-needs-lockingfalse" title="Permanent link">&para;</a></h3>
 <p>On Windows, several MPI ranks opening the same HDF5 database deadlock on file
 locking. The build patches <code>shakermaker.py</code> so every
@@ -3042,6 +3050,9 @@ from starting under MPI.</p>
 <p><code>chcp 65001</code> switches CMD to UTF-8 so ShakerMaker's banner renders. Always
 <code>cd</code> into the model directory first, relative paths resolve from the working
 directory.</p>
+<p>From <strong>Git Bash</strong> (for example <code>tools/dev/accept.sh</code>), Intel MPI's <code>mpiexec</code>
+also needs <code>I_MPI_ROOT</code>, which <code>setvars.bat</code> sets: start Git Bash from a CMD
+where <code>setvars.bat</code> ran, or <code>export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"</code>.</p>
 <hr />
 <h2 id="troubleshooting-windows">Troubleshooting (Windows)<a class="headerlink" href="#troubleshooting-windows" title="Permanent link">&para;</a></h2>
 <table>

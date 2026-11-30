@@ -2190,6 +2190,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#221" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#220" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2235,6 +2246,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#221" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#220" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2266,6 +2288,44 @@
 
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
+<h2 id="221">2.2.1<a class="headerlink" href="#221" title="Permanent link">&para;</a></h2>
+<p>Fixes from the review of the upstream pull requests; no change of the numbers of a run that
+2.2.0 completed.</p>
+<ul>
+<li><strong>Frequency Stage 2 checkpoints.</strong> Every checkpoint carries a fingerprint of the run
+  (sources with mechanisms, rupture times and STF samples, receivers, crust, database,
+  Stage 2 options, the ordered list of ruptures). With <code>resume=True</code> all ranks agree on one
+  generation: a checkpoint of another run, or files of different generations (a run stopped
+  while they were written), raise the same <code>ValueError</code> on every rank instead of mixing
+  spectra or hanging a collective.</li>
+<li><strong>One rank failing.</strong> An error of one rank in the frequency Stage 2 (a read, the per-source
+  work, a checkpoint write, a write of rank 0, the final inverse FFT) is gathered every source
+  level: all ranks release the shared memory and raise the same <code>RuntimeError</code> naming the
+  failing rank, instead of the others waiting in a collective or a receive.</li>
+<li><strong>GPU backend.</strong> The device setup is agreed by every rank (one rank without a usable device
+  stops all of them with the same <code>RuntimeError</code>); one device buffer of the largest source
+  level is allocated once (two levels were on the device at a level change); ranks without
+  receivers launch nothing.</li>
+<li><strong>Several ruptures.</strong> Every rupture is checked against the model's point sources (count and
+  ordered positions); several ruptures need their own writers and output files
+  (<code>writer=None</code> would have left only the last rupture's responses).</li>
+<li><strong>Stage 1 memory.</strong> Core calls are budgeted with the five-factor Bessel table and the chunk
+  matrices of every OpenMP thread (<code>gf_database.core_memory</code>, also used by the planner); the
+  chunk of the wavenumber sum is sized in bytes, results included.</li>
+<li><strong>hdf5plugin.</strong> A compressed database (<code>store='zstd'</code> / <code>'zfp&lt;bits&gt;'</code>) without the
+  optional <code>hdf5plugin</code> raises a clear <code>ImportError</code> on every rank before Stage 1 and before
+  the time Stage 2 (from José Abell's upstream fix 08a4af3).</li>
+<li><strong>Validation.</strong> A configured threshold whose metric is missing fails instead of passing;
+  the reference engines are not scored against comparison thresholds; the V5 R4 case uses
+  the layered crust; cases, thresholds and the media are documented without project names.</li>
+<li><strong>Tests.</strong> The frequency references ask for the CPU backend (with a usable GPU the plan
+  picked the device for them); the 7-distance core calls are compared with stored values.</li>
+<li><strong>Cluster environment.</strong> <code>tools/dev/esmeralda_env.sh</code> is now <code>tools/dev/cluster_env.sh</code>,
+  site-neutral: the library stack of the nodes goes in the optional <code>LIB_STACK</code> variable (no
+  default path).</li>
+<li><strong>Docs.</strong> What <code>SM_DEVICE</code> governs against an explicit <code>backend</code>, the device memory of
+  ranks sharing a GPU, and the test models named by their properties.</li>
+</ul>
 <h2 id="220">2.2.0<a class="headerlink" href="#220" title="Permanent link">&para;</a></h2>
 <p><strong>Two engines remain.</strong></p>
 <ul>

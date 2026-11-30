@@ -915,10 +915,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#esmeralda" class="md-nav__link">
+  <a href="#a-cluster" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Esmeralda
+        A cluster
       
     </span>
   </a>
@@ -2350,10 +2350,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#esmeralda" class="md-nav__link">
+  <a href="#a-cluster" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Esmeralda
+        A cluster
       
     </span>
   </a>
@@ -2405,7 +2405,7 @@
 <h1 id="development-on-linux">Development on Linux<a class="headerlink" href="#development-on-linux" title="Permanent link">&para;</a></h1>
 <p>How to build a throw-away development environment, run the whole acceptance
 suite with one command, recompile the Fortran core and work in a git worktree.
-The environment never modifies an installed venv such as <code>clark_kent</code>.</p>
+The environment never modifies an installed venv such as a shared production venv.</p>
 <h2 id="the-environment">The environment<a class="headerlink" href="#the-environment" title="Permanent link">&para;</a></h2>
 <p><code>tools/dev/linux_env.sh &lt;worktree&gt; &lt;venv&gt;</code> creates a git worktree (branch named
 after the worktree directory, from <code>master</code>) and a venv of its own (Python 3.10 by
@@ -2450,7 +2450,7 @@ default, 3.12 also tested), with nothing borrowed from another environment:</p>
 </tr>
 </tbody>
 </table>
-<p>It is idempotent (it also removes the <code>zz_clark_kent.pth</code> of older versions) and
+<p>It is idempotent and
 ends by printing <code>shakermaker.__file__</code>, the numpy that runs and the numpy each
 extension was built with, and whether <code>core.subgreen</code> and <code>mpi4py</code> import. Several
 Python versions can share a worktree: the <code>.so</code> names carry the version
@@ -2496,17 +2496,18 @@ on a mismatch of the major version.</p>
 <h2 id="windows-from-git-bash">Windows from Git Bash<a class="headerlink" href="#windows-from-git-bash" title="Permanent link">&para;</a></h2>
 <p><code>tools/dev/accept.sh</code> runs on Windows too: under Git Bash (<code>uname</code> MINGW/MSYS) the MPI
 launcher defaults to <code>mpiexec</code> (Intel MPI has no <code>mpirun</code> and rejects
-<code>--oversubscribe</code>). Any launcher can be set with <code>SM_MPIRUN</code>, which
+<code>--oversubscribe</code>; it needs <code>I_MPI_ROOT</code>, set by <code>setvars.bat</code>, or
+<code>export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"</code>). Any launcher can be set with <code>SM_MPIRUN</code>, which
 <code>examples/run_all_smoke.py</code> also reads. <code>SM_PERF_JSON</code> works on Windows (the JSON has
 no <code>maxrss_mb</code>, the <code>resource</code> module does not exist there) and <code>SM_NODE_MONITOR</code> is
 ignored (its sampler reads <code>/proc</code>).</p>
-<h2 id="esmeralda">Esmeralda<a class="headerlink" href="#esmeralda" title="Permanent link">&para;</a></h2>
-<p><code>tools/dev/esmeralda_env.sh &lt;repo&gt; &lt;venv&gt;</code>, run on the login node (internet; the
-compute nodes have none), makes a test venv from <code>requirements-dev.txt</code> with mpi4py
+<h2 id="a-cluster">A cluster<a class="headerlink" href="#a-cluster" title="Permanent link">&para;</a></h2>
+<p><code>tools/dev/cluster_env.sh &lt;repo&gt; &lt;venv&gt;</code>, run on the login node (internet; the
+compute nodes may have none), makes a test venv from <code>requirements-dev.txt</code> with mpi4py
 compiled against the cluster MPI (<code>pip install --no-binary mpi4py</code>), builds both
 extensions in <code>&lt;repo&gt;</code> and prints the versions. Jobs then only need
-<code>source &lt;venv&gt;/bin/activate</code> and the Debian 13 stack on <code>LD_LIBRARY_PATH</code> (the script
-prints the line). Never point it at the production venv.</p>
+<code>source &lt;venv&gt;/bin/activate</code> and, when the nodes need extra libraries (for example those of a newer distribution),
+<code>LIB_STACK=&lt;dir&gt;</code> makes the script print the <code>LD_LIBRARY_PATH</code> line to use (its <code>lib/</code> directory). Never point it at the production venv.</p>
 <h2 id="working-in-a-worktree">Working in a worktree<a class="headerlink" href="#working-in-a-worktree" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Develop in the worktree, not in the main checkout; the main checkout keeps
