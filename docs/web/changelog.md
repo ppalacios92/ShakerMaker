@@ -5,6 +5,14 @@
 Fixes from the review of the upstream pull requests; no change of the numbers of a run that
 2.2.0 completed.
 
+**Measured.** The engine of 2.2 was measured at the scale of a production campaign (DRM
+boxes of 8 179 receivers and 32 768 subfaults at 25 Hz, full faults of 131 072 subfaults
+against SW4): node-hours per box, scaling across nodes, Stage 1 and Stage 2 with the 2.2
+accuracy rule, full faults against SW4 and the speed on generated ruptures are in the
+[performance guide, section 12](guides/performance.md#12-measured-at-production-scale-221);
+the in-band accuracy of the rule and what `eps_v` 1e-3 buys at `dh_min` 16 m are in the
+[`run_inter` guide](guides/run_inter.md#accuracy-rule).
+
 - **Frequency Stage 2 checkpoints.** Every checkpoint carries a fingerprint of the run
   (sources with mechanisms, rupture times and STF samples, receivers, crust, database,
   Stage 2 options, the ordered list of ruptures). With `resume=True` all ranks agree on one
@@ -33,7 +41,7 @@ Fixes from the review of the upstream pull requests; no change of the numbers of
   the layered crust; cases, thresholds and the media are documented without project names.
 - **Tests.** The frequency references ask for the CPU backend (with a usable GPU the plan
   picked the device for them); the 7-distance core calls are compared with stored values.
-- **Cluster environment.** `tools/dev/esmeralda_env.sh` is now `tools/dev/cluster_env.sh`,
+- **Cluster environment.** The former site-named script is now `tools/dev/cluster_env.sh`,
   site-neutral: the library stack of the nodes goes in the optional `LIB_STACK` variable (no
   default path).
 - **Docs.** What `SM_DEVICE` governs against an explicit `backend`, the device memory of
