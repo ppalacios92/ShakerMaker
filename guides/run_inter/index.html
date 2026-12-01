@@ -1142,6 +1142,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Minimal example">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-example-per-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One example per configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2391,6 +2408,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Minimal example">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-example-per-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One example per configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2592,6 +2626,47 @@ validation and its limits are explained in
 <p>Rank 0 coordinates Stage 1 and writes the database; the other ranks compute
 core calls. In Stage 2 the sources are split among all ranks. The database is
 <code>&lt;h5_database_name&gt;_gf.h5</code> and <code>_map.h5</code>.</p>
+<h3 id="one-example-per-configuration">One example per configuration<a class="headerlink" href="#one-example-per-configuration" title="Permanent link">&para;</a></h3>
+<p>Each runs in <code>examples/16_run_inter/</code> on one process (or <code>mpirun -n 4</code>), in
+seconds to a minute and a half, and prints PASS (or SKIP):</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>time Stage 2 against the exact <code>run()</code> (DRM layer difference)</td>
+<td><code>drm_coherence.py</code></td>
+</tr>
+<tr>
+<td>frequency Stage 2 (<code>stage2='freq'</code>) against the time Stage 2 on one database</td>
+<td><code>drm_freq.py</code></td>
+</tr>
+<tr>
+<td>several ruptures on one database in one Stage 2 pass (<a href="#one-database-many-ruptures">below</a>)</td>
+<td><code>drm_ruptures.py</code></td>
+</tr>
+<tr>
+<td>the resource plan and its dry run (<code>dry_run=True</code>), also for a production-size problem</td>
+<td><code>drm_plan.py</code></td>
+</tr>
+<tr>
+<td>checkpoint and <code>resume=True</code> of the frequency Stage 2</td>
+<td><code>drm_resume.py</code></td>
+</tr>
+<tr>
+<td><code>backend='gpu'</code> (SKIP without a usable GPU)</td>
+<td><code>drm_gpu.py</code></td>
+</tr>
+<tr>
+<td>receivers near a source: <code>on_unresolved</code> and the <a href="#accuracy-rule">near-field setting</a></td>
+<td><code>drm_unresolved.py</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="parameters">Parameters<a class="headerlink" href="#parameters" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3002,13 +3077,66 @@ once the cut is at 5 × the band (time path: 9.1e-4 with <code>eps_v</code> 1e-3
 <code>dh_min</code> 20 m). The price of a longer cut is Stage 1 time (the core runs to
 1.4 × <code>freq_cut</code>: 2.2 × the time of 1.25 × on V7) and, with <code>stage2='freq'</code>,
 the number of frequencies in Stage 2.</p>
-<p><strong>Source inside the receiver domain</strong> (a cube around a point source, as in the
-IRIS cube of 132 651 receivers every 20 m): use <code>dh_min</code> 1 m, <code>eps_v</code> 1e-4 and
+<p><strong>Source inside the receiver domain</strong> (a cube around a point source, such as
+a cube of 132 651 receivers every 20 m): use <code>dh_min</code> 1 m, <code>eps_v</code> 1e-4 and
 <code>freq_cut</code> = <code>f_err</code> = 20, which gave 5e-5 against the exact <code>run()</code> at 60
 receivers from 17 to 860 m; the coarse setting (10 Hz, 40 m, <code>eps_v</code> 1e-2)
 left 0.1 to 0.8 of the peak within 150 m of the source. Receivers within two
 cells of the source (35 m on the 20 m grid; 32 of 132 651) are an artefact and
 are left out of statistics. This rule is not in the code.</p>
+<p><strong>The rule at production scale.</strong> A DRM box of 8 179 receivers and 32 768
+subfaults (25 Hz band, <code>dt</code> 0.0025 s) computed with the defaults (<code>freq_cut</code>
+62.5 Hz, <code>eps_v</code> 1e-3, <code>dh_min</code> 16 m) against the same box computed with
+<code>freq_cut</code> 31.25 Hz (1.25 ×) and <code>eps_v</code> 1e-2, both low-passed at 25 Hz:
+velocity 7.3e-4, acceleration 1.3e-3 (correlation 1.0000, peak ratios
+0.999–1.001), displacement 8.4e-3 (median 5.9e-3, correlation 0.9996). The
+old cut left about 1 % of the peak in the displacement inside the band. Without
+the low-pass the acceleration differs by 0.45: that is the 31–87 Hz content the
+old cut removed, 12 % of the acceleration energy of the new box (0.02 % of the
+velocity energy). Compare boxes in the band of use.</p>
+<p><strong>What <code>eps_v</code> 1e-3 buys at <code>dh_min</code> 16 m.</strong> In that box the bisection keeps
+99.6 % of the candidates (830 598 of 834 036) and reports 412 684 cells that
+miss <code>eps_v</code>; the worst cell (1.9 %) is the same cell, to seven digits, as with
+<code>eps_v</code> 1e-2, which leaves 249 cells. The tolerance is below what nodes 16 m
+apart can certify. The core computes every candidate in both cases, so <code>eps_v</code>
+changes what is stored (twice the database) and the Stage 2 sum, not the
+Stage 1 time. A reduced test (96 subfaults, the same 8 179 receivers, one node
+× 16 ranks, low-pass 25 Hz) separates the two settings:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Stage 1</th>
+<th>Database</th>
+<th>In band against <code>freq_cut</code> 62.5 / <code>eps_v</code> 1e-2 (velocity / acceleration / displacement)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>freq_cut</code> 62.5, <code>eps_v</code> 1e-2</td>
+<td>903 s</td>
+<td>2.9 GB</td>
+<td>–</td>
+</tr>
+<tr>
+<td><code>freq_cut</code> 62.5, <code>eps_v</code> 1e-3 (default)</td>
+<td>925 s</td>
+<td>5.5 GB</td>
+<td>4.3e-4 / 1.2e-3 / 1.0e-3</td>
+</tr>
+<tr>
+<td><code>freq_cut</code> 31.25, <code>eps_v</code> 1e-2</td>
+<td>230 s</td>
+<td>1.2 GB</td>
+<td>1.3e-4 / 1.9e-5 / 7.0e-3</td>
+</tr>
+</tbody>
+</table>
+<p>The cut sets the Stage 1 cost (×4 from 31.25 to 62.5 Hz) and the displacement
+error; <code>eps_v</code> moves velocity and acceleration by about 1e-3. Which of the two
+<code>eps_v</code> values is closer to the exact engine is being measured. To meet
+<code>eps_v</code> 1e-3 in every cell, <code>dh_min</code> has to be about 8 m (twice the
+candidates).</p>
 <h2 id="checks-of-run_inter">Checks of <code>run_inter</code><a class="headerlink" href="#checks-of-run_inter" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Stage 1 ends with the line "cells miss <code>eps_v</code>" (rank 0), repeated as the
@@ -3104,11 +3232,12 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
   computes (they differ by ~1e-7 km when derived from float32 data).</li>
 </ul>
 <h2 id="cost-and-size">Cost and size<a class="headerlink" href="#cost-and-size" title="Permanent link">&para;</a></h2>
-<p>A DRM box of 8 179 nodes driven by 32 768 point sources at 2.9–13 km (1 792
-levels), dt 0.005 s, 10 Hz band, 64 MPI processes:</p>
+<p>A DRM box of 8 179 receivers driven by 32 768 point sources at 2.9–13 km
+(1 792 source depth levels), on nodes of 16 cores:</p>
 <table>
 <thead>
 <tr>
+<th>Setting</th>
 <th>Stage</th>
 <th>Time</th>
 <th>Size / memory</th>
@@ -3116,17 +3245,35 @@ levels), dt 0.005 s, 10 Hz band, 64 MPI processes:</p>
 </thead>
 <tbody>
 <tr>
+<td>25 Hz band, <code>dt</code> 0.0025 s, defaults of 2.2 (<code>freq_cut</code> 62.5, <code>eps_v</code> 1e-3, <code>dh_min</code> 16 m)</td>
+<td>Stage 1</td>
+<td>7 360 s on 4 nodes × 16 ranks (8.2 node·h)</td>
+<td>database 257 GB (830 598 nodes, zfp20)</td>
+</tr>
+<tr>
+<td></td>
+<td>Stage 2, <code>stage2='freq'</code></td>
+<td>16 607 s on 1 node × 16 ranks (4.6 node·h)</td>
+<td><code>nf</code> 14 338</td>
+</tr>
+<tr>
+<td>10 Hz band, <code>dt</code> 0.005 s, 64 MPI processes</td>
 <td>Stage 1</td>
 <td>34 min</td>
 <td>database 10.7 GB (172 683 nodes); memory constant (~7 GB with 8 processes)</td>
 </tr>
 <tr>
-<td>Stage 2</td>
+<td></td>
+<td>Stage 2, <code>stage2='time'</code></td>
 <td>38 min</td>
 <td><code>.h5drm</code> 7.7 GB; ~2.3 GB per process</td>
 </tr>
 </tbody>
 </table>
+<p>The same 25 Hz box with the previous core and <code>freq_cut</code> 31.25 Hz took 31.8
+node·h in Stage 1 (62 GB) and 14.8 node·h in Stage 2 (time path, 4 nodes).
+More measurements at this scale: <a href="../performance/#12-measured-at-production-scale-221">performance guide, section
+12</a>.</p>
 <p>Per stored Green's function: ~118 KB with <code>nfft</code> 65 536, dt 0.0025 s, 20 Hz,
 zfp20 and decimation (2.4 MB without trimming, compression and decimation).
 The <code>.h5drm</code> output does not depend on the method; for many ruptures it is the

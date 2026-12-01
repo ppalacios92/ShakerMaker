@@ -2291,6 +2291,13 @@
 <h2 id="221">2.2.1<a class="headerlink" href="#221" title="Permanent link">&para;</a></h2>
 <p>Fixes from the review of the upstream pull requests; no change of the numbers of a run that
 2.2.0 completed.</p>
+<p><strong>Measured.</strong> The engine of 2.2 was measured at the scale of a production campaign (DRM
+boxes of 8 179 receivers and 32 768 subfaults at 25 Hz, full faults of 131 072 subfaults
+against SW4): node-hours per box, scaling across nodes, Stage 1 and Stage 2 with the 2.2
+accuracy rule, full faults against SW4 and the speed on generated ruptures are in the
+<a href="../guides/performance/#12-measured-at-production-scale-221">performance guide, section 12</a>;
+the in-band accuracy of the rule and what <code>eps_v</code> 1e-3 buys at <code>dh_min</code> 16 m are in the
+<a href="../guides/run_inter/#accuracy-rule"><code>run_inter</code> guide</a>.</p>
 <ul>
 <li><strong>Frequency Stage 2 checkpoints.</strong> Every checkpoint carries a fingerprint of the run
   (sources with mechanisms, rupture times and STF samples, receivers, crust, database,
@@ -2320,7 +2327,7 @@
   the layered crust; cases, thresholds and the media are documented without project names.</li>
 <li><strong>Tests.</strong> The frequency references ask for the CPU backend (with a usable GPU the plan
   picked the device for them); the 7-distance core calls are compared with stored values.</li>
-<li><strong>Cluster environment.</strong> <code>tools/dev/esmeralda_env.sh</code> is now <code>tools/dev/cluster_env.sh</code>,
+<li><strong>Cluster environment.</strong> The former site-named script is now <code>tools/dev/cluster_env.sh</code>,
   site-neutral: the library stack of the nodes goes in the optional <code>LIB_STACK</code> variable (no
   default path).</li>
 <li><strong>Docs.</strong> What <code>SM_DEVICE</code> governs against an explicit <code>backend</code>, the device memory of
