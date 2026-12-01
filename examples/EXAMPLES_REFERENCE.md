@@ -17,14 +17,14 @@ at the end. Nothing in this document is inferred or invented to fill those gaps.
 ## How examples are run as a suite
 
 `examples/run_all_smoke.py` walks every `.py` file under `examples/` (skipping any `notebooks/` directory, and any generated `_*` output directory) and runs each as a
-subprocess, classifying it PASS / SKIP (if `"SKIP"` appears in stdout/stderr — the pattern
-every gracefully-degrading script in this repo uses) / FAIL. `12_validation/` is skipped
+subprocess, classifying it PASS / SKIP (a line starting with `SKIP` and exit 0, or `"SKIP"` in the
+output of a failed run — the pattern every gracefully-degrading script in this repo uses) / FAIL. `12_validation/` is skipped
 unless `--full` is passed, because it runs a full pair-by-pair `run()` FK synthesis and is slow.
 `13_shakermaker_sw4/` runs only with `--full`, under the MPI launcher (`--np`, default 6; `SM_MPIRUN`
 selects the launcher, e.g. `srun` inside a Slurm job). `--mpi N` also runs every MPI test
 `tests/*/mpi_*.py` with N ranks, and `--pytest` the unit tests.
-Scripts and notebooks write their results to `_output/` folders, ignored by git, so running
-them leaves the tracked files untouched.
+Scripts and notebooks write their results to `_output/` folders (`out/` in `16_run_inter/`), ignored
+by git, so running them leaves the tracked files untouched.
 Notebooks are **not** part of this smoke suite — they are the narrated/visual counterparts,
 run manually.
 
@@ -46,7 +46,7 @@ run manually.
 | [13_shakermaker_sw4](#13-shakermaker-sw4) | FK vs. real SW4 run, cross-validation | Recommended | SW4 output + ObsPy (included as data) | Yes |
 | [14_real_site_end_to_end](#14-real-site-end-to-end) | Real-site end-to-end case study (CRUST 1.0 → FK → response spectrum) | No | No | Yes |
 | [15_loh1_below_source](#15-loh1-below-source) | LOH.1 with receivers above and below the source, FK vs. SW4 | No | SW4 output (included as data) | Yes (`run`) |
-| [16_run_inter](#16-run-inter) | DRM box coherence: interpolated Green's functions against the exact engine | Optional | No | Yes (`run_inter` and `run`) |
+| [16_run_inter](#16-run-inter) | `run_inter`, one example per configuration: DRM coherence against `run()`, frequency Stage 2, several ruptures, the plan, checkpoint and resume, GPU, near field | Optional | No (GPU optional) | Yes (`run_inter` and `run`) |
 | [17_sw4_reference](#17-sw4-reference) | Six SW4 reference cases (two media, point sources and a fault) | Only to regenerate | SW4 output (included as data) | Only to regenerate |
 | [18_sw4_engines](#18-sw4-engines) | `run`, the stored exact reference and `run_inter` against SW4 and against each other | No | Results of 17 (included as data) | No (reads stored results) |
 
@@ -1143,13 +1143,25 @@ with one amplitude factor fitted at the surface. Documented in its own `README.m
   per pair) and `run_inter(scheme='tensor')` (10 Hz band). Prints, per band, the median error of
   the difference between interior and nearest exterior nodes against the reference, writes
   `run_inter_drm_coherence.png` and prints PASS. The reference dominates the runtime; MPI
-  shortens it.
+  shortens it. Accuracy rule of 2.2 (`freq_cut`, `eps_v` defaults, `dh_min` 10 m): 0.04-0.26 %.
+- **`drm_freq.py`**: one database, `stage2='freq'` against `stage2='time'` (8.2e-4 of the peak, the time
+  path's placement) and both times (~14 s).
+- **`drm_ruptures.py`**: three ruptures in one Stage 2 pass (`ruptures=[(source, writer), ...]`) against three
+  separate passes (identical, complex128), time per rupture (~16 s).
+- **`drm_plan.py`**: `dry_run=True` on the box and `planner.plan` on a production-size problem (8 179 receivers,
+  32 768 sources, 1 792 levels): the `[plan]` lines and the time estimate, nothing computed (~4 s).
+- **`drm_resume.py`**: frequency Stage 2 stopped after its first source level, then `resume=True`; equals the
+  uninterrupted run (~14 s).
+- **`drm_gpu.py`**: `backend='gpu'` against `backend='cpu'`; SKIP without a usable GPU on every rank.
+- **`drm_unresolved.py`**: receivers 20-100 m from a source: `on_unresolved='raise'` with `dh_min` 40 m (the
+  ValueError and its counts), then `dh_min` 1 m, `eps_v` 1e-4 with `'warn'` against `run()` (~5e-5 of the peak in
+  0-10 Hz; ~1.5 min).
 - **`notebooks/run_inter_drm_coherence.ipynb`**: runs the same two engines (imports
   `drm_coherence.py`, ~10 min) and shows the model and the box, the error of the layer
   difference per band, the traces of one pair of nodes and the spectrum of the error.
   Outputs (tracked): `model_and_box.png`, `layer_difference_error.png`, `node_pair.png`,
   `error_spectrum.png`.
-- **`README.md`**: the same table and how to run it.
+- **`README.md`**: the table of the examples, their times and printed numbers, links to the guide.
 
 ## 17. SW4 Reference
 
