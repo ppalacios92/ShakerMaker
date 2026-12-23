@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2190,21 +2190,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#221" class="md-nav__link">
+  <a href="#unreleased" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.2.1
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#220" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2.2.0
+        Unreleased
       
     </span>
   </a>
@@ -2246,21 +2235,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#221" class="md-nav__link">
+  <a href="#unreleased" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.2.1
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#220" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2.2.0
+        Unreleased
       
     </span>
   </a>
@@ -2288,52 +2266,7 @@
 
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
-<h2 id="221">2.2.1<a class="headerlink" href="#221" title="Permanent link">&para;</a></h2>
-<p>Fixes from the review of the upstream pull requests; no change of the numbers of a run that
-2.2.0 completed.</p>
-<p><strong>Measured.</strong> The engine of 2.2 was measured at the scale of a production campaign (DRM
-boxes of 8 179 receivers and 32 768 subfaults at 25 Hz, full faults of 131 072 subfaults
-against SW4): node-hours per box, scaling across nodes, Stage 1 and Stage 2 with the 2.2
-accuracy rule, full faults against SW4 and the speed on generated ruptures are in the
-<a href="../guides/performance/#12-measured-at-production-scale-221">performance guide, section 12</a>;
-the in-band accuracy of the rule and what <code>eps_v</code> 1e-3 buys at <code>dh_min</code> 16 m are in the
-<a href="../guides/run_inter/#accuracy-rule"><code>run_inter</code> guide</a>.</p>
-<ul>
-<li><strong>Frequency Stage 2 checkpoints.</strong> Every checkpoint carries a fingerprint of the run
-  (sources with mechanisms, rupture times and STF samples, receivers, crust, database,
-  Stage 2 options, the ordered list of ruptures). With <code>resume=True</code> all ranks agree on one
-  generation: a checkpoint of another run, or files of different generations (a run stopped
-  while they were written), raise the same <code>ValueError</code> on every rank instead of mixing
-  spectra or hanging a collective.</li>
-<li><strong>One rank failing.</strong> An error of one rank in the frequency Stage 2 (a read, the per-source
-  work, a checkpoint write, a write of rank 0, the final inverse FFT) is gathered every source
-  level: all ranks release the shared memory and raise the same <code>RuntimeError</code> naming the
-  failing rank, instead of the others waiting in a collective or a receive.</li>
-<li><strong>GPU backend.</strong> The device setup is agreed by every rank (one rank without a usable device
-  stops all of them with the same <code>RuntimeError</code>); one device buffer of the largest source
-  level is allocated once (two levels were on the device at a level change); ranks without
-  receivers launch nothing.</li>
-<li><strong>Several ruptures.</strong> Every rupture is checked against the model's point sources (count and
-  ordered positions); several ruptures need their own writers and output files
-  (<code>writer=None</code> would have left only the last rupture's responses).</li>
-<li><strong>Stage 1 memory.</strong> Core calls are budgeted with the five-factor Bessel table and the chunk
-  matrices of every OpenMP thread (<code>gf_database.core_memory</code>, also used by the planner); the
-  chunk of the wavenumber sum is sized in bytes, results included.</li>
-<li><strong>hdf5plugin.</strong> A compressed database (<code>store='zstd'</code> / <code>'zfp&lt;bits&gt;'</code>) without the
-  optional <code>hdf5plugin</code> raises a clear <code>ImportError</code> on every rank before Stage 1 and before
-  the time Stage 2 (from José Abell's upstream fix 08a4af3).</li>
-<li><strong>Validation.</strong> A configured threshold whose metric is missing fails instead of passing;
-  the reference engines are not scored against comparison thresholds; the V5 R4 case uses
-  the layered crust; cases, thresholds and the media are documented without project names.</li>
-<li><strong>Tests.</strong> The frequency references ask for the CPU backend (with a usable GPU the plan
-  picked the device for them); the 7-distance core calls are compared with stored values.</li>
-<li><strong>Cluster environment.</strong> The former site-named script is now <code>tools/dev/cluster_env.sh</code>,
-  site-neutral: the library stack of the nodes goes in the optional <code>LIB_STACK</code> variable (no
-  default path).</li>
-<li><strong>Docs.</strong> What <code>SM_DEVICE</code> governs against an explicit <code>backend</code>, the device memory of
-  ranks sharing a GPU, and the test models named by their properties.</li>
-</ul>
-<h2 id="220">2.2.0<a class="headerlink" href="#220" title="Permanent link">&para;</a></h2>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <p><strong>Two engines remain.</strong></p>
 <ul>
 <li><code>ShakerMaker.run()</code>: every (source, receiver) pair computed on its own by
@@ -2345,7 +2278,7 @@ the in-band accuracy of the rule and what <code>eps_v</code> 1e-3 buys at <code>
   (<code>stage2='freq'</code>, CPU or GPU). Use it for DRM boxes, dense receiver sets and
   finite faults with many subfaults. See the <a href="../guides/run_inter/">run_inter guide</a>.</li>
 </ul>
-<p><strong>Removed in 2.2.</strong></p>
+<p><strong>Removed.</strong></p>
 <ul>
 <li><code>run_nearest</code> and its stages <code>gen_pairs</code>, <code>compute_gf</code> and <code>run_fast</code>,
   together with the pair-to-slot database (<code>&lt;root&gt;_map.h5</code> with
@@ -2358,10 +2291,10 @@ the in-band accuracy of the rule and what <code>eps_v</code> 1e-3 buys at <code>
   (<code>ValueError</code> otherwise).</li>
 <li>The environment variables <code>SM_S2_*</code>, <code>SM_GF_*</code>, <code>SM_S0_LEGACY</code> and
   <code>SHAKERMAKER_PERF_STATS_DEBUG</code>; each one and its replacement are listed in
-  <a href="../guides/performance/#11-removed-in-22">Removed in 2.2</a>.</li>
+  <a href="../guides/performance/#11-removed-engines-and-variables">Removed engines and variables</a>.</li>
 <li><code>examples/06_nearest_method/</code> (examples 05 and 16 show the two engines).</li>
 </ul>
-<p><strong>Package layout.</strong> <code>shakermaker/shakermaker.py</code> (3 689 lines in 2.1, 993
+<p><strong>Package layout.</strong> <code>shakermaker/shakermaker.py</code> (3 689 lines before, about 1 000
 now) keeps the <code>ShakerMaker</code> facade and the MPI state of the package; the
 engine is split into modules. <code>from shakermaker import ShakerMaker</code> and
 <code>from shakermaker.shakermaker import ShakerMaker</code> are unchanged.</p>
@@ -2403,14 +2336,12 @@ engine is split into modules. <code>from shakermaker import ShakerMaker</code> a
 </tr>
 </tbody>
 </table>
-<p>The module <code>shakermaker/run_inter_tensor.py</code> of 2.1 is now
+<p>The module <code>shakermaker/run_inter_tensor.py</code> is now
 <code>gf_database.py</code> and <code>stage2_time.py</code>.</p>
 <p><strong>Results change</strong> (rebuild the databases of a campaign; do not mix them with older ones).</p>
 <ul>
 <li>The FK core sums over wavenumber as a matrix product per chunk of frequencies (2.9-3.1x faster
-  <code>subfk</code>); within about 1e-5 of the peak of the previous core, not bit-identical. Stage 1 stamps
-  the GF file with <code>attrs["gf_db_version"] = 2</code>; a file without it is version 1, and Stage 2
-  reads both.</li>
+  <code>subfk</code>); within about 1e-5 of the peak of the previous core, not bit-identical.</li>
 <li><code>run_inter</code>: <code>freq_cut</code> defaults to <code>2.5 * f_err</code> (was no cut; the old recommendation,
   1.25 times the band, leaks about 1e-2 of the peak into the band on the V7 box, 2.5 times
   4e-3); a value below <code>2 * f_err</code> prints a warning, <code>freq_cut=0</code> keeps the uncut run.
@@ -2443,7 +2374,7 @@ See <a href="../guides/installation/">Installation</a>. numpy 2 keeps float32 ar
 (NEP 50), so a script deriving source depths from float32 data gets values ~1e-7 km from
 those of numpy 1.x; Stage 2 matches source depths to the stored levels within 1e-6 km, and
 databases written under numpy 1.x stay readable.</p>
-<p><strong>Pull requests in 2.2.0.</strong></p>
+<p><strong>Topics</strong> (branch numbers of the series of pull requests).</p>
 <table>
 <thead>
 <tr>
@@ -2482,7 +2413,7 @@ databases written under numpy 1.x stay readable.</p>
 </tr>
 <tr>
 <td>87</td>
-<td>wavenumber sum as a matrix product, <code>gf_db_version</code></td>
+<td>wavenumber sum as a matrix product</td>
 </tr>
 <tr>
 <td>88</td>

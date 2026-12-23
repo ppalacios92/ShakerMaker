@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -57,7 +57,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2431,7 +2431,7 @@ rupture of 32 768 subfaults is about 268 million pairs, almost all at a
 different horizontal distance. Computing them one by one is out of reach, so
 the engine computes a small set of Green's functions and builds every pair
 from them. One way is <strong>reuse</strong>: one Green's function per slot of distance and
-depth (the slot-reuse engine of ShakerMaker 2.1 and earlier). <code>run_inter</code> does
+depth (the slot-reuse engine of earlier versions). <code>run_inter</code> does
 it by <strong>interpolation</strong>: Green's functions on a grid of distances, combined
 with weights. This page explains
 why the difference matters for a DRM box, how the interpolation works, and
@@ -2556,7 +2556,7 @@ is usually 5 to 20 Hz. <code>freq_cut</code> stops the FK frequency loop at
 1.4 × <code>freq_cut</code> with a cosine taper from <code>freq_cut</code>. Every frequency is
 integrated on its own, so below <code>freq_cut</code> nothing changes; the core becomes 33,
 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz (<code>freq_cut</code> =
-1.25 × band, the recommendation before 2.2.0), with traces in the band equal to ~1e-5.
+1.25 × band, the earlier recommendation), with traces in the band equal to ~1e-5.
 The default is now 2.5 × <code>f_err</code>, about twice the frequencies of that measurement: the
 cut leaks into the band, by about 1e-2 of the peak at 1.25 × and 4e-3 at 2.5 × against the
 uncut run (see the <code>run_inter</code> guide, "The frequency cut in the band").</p>
