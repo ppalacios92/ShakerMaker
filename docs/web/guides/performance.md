@@ -770,7 +770,8 @@ python -m shakermaker profile show  box.smprof.h5 [run_id]        # the tree of 
 python -m shakermaker profile diff  a.smprof.h5 b.smprof.h5 [run_a run_b]   # stage by stage, and the settings that differ
 ```
 
-Control: `SM_PROFILE=on` enables it, `SM_PROFILE=deep` also stores the write
+Control (read at the start of every run, so a script may set it after
+`import shakermaker`; under MPI the value of rank 0 holds): `SM_PROFILE=on` enables it, `SM_PROFILE=deep` also stores the write
 timeline of each stage (`/series/<stage>/write_timeline`: receiver, start,
 seconds) and `SM_PROFILE_FILE=<path>` sends the record elsewhere (without a
 writer file the record goes to `./shakermaker.smprof.h5`). The record is
