@@ -113,6 +113,20 @@ def test_off_by_default(monkeypatch):
     assert prof.Profiler().enabled and not prof.Profiler().deep
 
 
+def test_the_variable_set_after_the_import_is_read_by_begin(monkeypatch):
+    monkeypatch.delenv("SM_PROFILE", raising=False)
+    p = prof.Profiler()
+    monkeypatch.setenv("SM_PROFILE", "on")
+    p.begin("run", nsources=1)
+    assert p.enabled and p.header == {"nsources": 1}
+    monkeypatch.delenv("SM_PROFILE")
+    p.begin("run", nsources=1)
+    assert not p.enabled and p.header == {}
+    p.mode = "deep"                                       # a mode set by hand holds while the variable does not change
+    p.begin("run")
+    assert p.deep
+
+
 def test_ranks_with_different_counters_line_up_by_name():
     # rank 3 read a decimated slot (upsample), rank 1 kept nothing but the wall time
     rows = [dict(read=1.0, add=2.0, wall=3.0), dict(wall=0.5),
