@@ -176,6 +176,15 @@ def test_toml_overrides_env(monkeypatch, tmp_path):
     assert (p["stage2"]["decided_scheme"], p["stage2"]["scheme"]) == ("freq", "freq")
 
 
+def test_a_failed_estimate_does_not_stop_the_plan(monkeypatch):
+    def broken(p):
+        raise ZeroDivisionError("no bandwidth")
+    monkeypatch.setattr(planner, "estimate", broken)
+    with pytest.warns(UserWarning, match="no time estimate"):
+        p = planner.plan(BOX, _resources(8, 16.0), planner.read_policy())
+    assert p["estimate"] is None and "[plan] stage1:" in planner.plan_line(p)
+
+
 def test_estimate_scales_with_window_and_band():
     p = planner.plan(BOX, _resources(8, 16.0), planner.read_policy())
     e = planner.estimate(p)
