@@ -8,7 +8,9 @@
 receiver, peak RSS, the planner's estimate next to the measured time) printed
 by rank 0 and appended as one group per run to `<output>.smprof.h5`;
 `python -m shakermaker profile show|diff|list` reads it. Off by default;
-results are unchanged either way. The
+results are unchanged either way. It replaces the block "Performance statistics
+(all MPI processes)" that `run()` printed under MPI: without `SM_PROFILE` no
+counters are printed. The
 `SM_PERF_JSON` files take the stage names of the tree (`stage1_gf_rank*.json`,
 `stage2_time_rank*.json`; before `stage01_tensor_*`, `stage2_tensor_*`). See
 [The run profiler](guides/performance.md#14-the-run-profiler).
