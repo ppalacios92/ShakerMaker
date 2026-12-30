@@ -412,7 +412,11 @@ def plan(problem, resources, policy):
     p = dict(stage1=stage1, stage2=stage2, writer=dict(rank=0, partial_files=nodes > 1),
              procs=procs, procs_per_node=procs_per_node, nodes=nodes, mem_proc_bytes=mem_proc,
              problem=problem, resources=resources, policy=policy)
-    p["estimate"] = estimate(p)        # kept with the plan: the profiler records it next to the measured time
+    try:
+        p["estimate"] = estimate(p)    # kept with the plan: the profiler records it next to the measured time
+    except Exception as e:             # only informative: the plan does not depend on it
+        warnings.warn(f"planner: no time estimate ({type(e).__name__}: {e})")
+        p["estimate"] = None
     return p
 
 
