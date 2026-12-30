@@ -21,6 +21,7 @@ Control (opt-in):
   SM_PROFILE=on         the tree is printed and the record written
   SM_PROFILE=deep       the series are kept too
   SM_PROFILE_FILE=path  where the record goes (default: next to the output)
+Both are read at the start of every run; under MPI the mode of rank 0 holds.
 
 No clock is added inside the kernels: the counters are the ones the stages keep
 anyway, and the only communication is one gather per stage, where a barrier
@@ -170,12 +171,16 @@ def record_path(output=None):
     return "shakermaker.smprof.h5"
 
 
+def _env_mode():
+    return os.environ.get("SM_PROFILE", "off").strip().lower() or "off"
+
+
 class Profiler:
     """One per process. begin() opens a run, stage() takes the counters of one stage
     (collective: every rank calls it), end() prints the tree and writes the record."""
 
     def __init__(self):
-        self.mode = (os.environ.get("SM_PROFILE", "off").strip().lower() or "off")
+        self.mode = self._env = _env_mode()
         self._reset()
 
     def _reset(self):
@@ -198,8 +203,15 @@ class Profiler:
     # ------------------------------------------------------------------ run
     def begin(self, engine, show=True, **header):
         """Open a run; header holds the problem and the options (None values are dropped).
-        show=False (the run's showProgress) writes the record without printing the tree."""
+        show=False (the run's showProgress) writes the record without printing the tree.
+        Collective: SM_PROFILE is read again here, so a script may set it after the import,
+        and rank 0's mode is used on every rank (stage() is collective when enabled)."""
         self._reset()
+        if _env_mode() != self._env:                     # changed since the last read
+            self.mode = self._env = _env_mode()
+        smod = _mpi()
+        if smod.use_mpi and smod.nprocs > 1:
+            self.mode = smod.comm.bcast(self.mode, root=0)
         if not self.enabled:
             return
         self.engine = engine
