@@ -19,9 +19,9 @@ loudly, it **hangs** a job silently for hours until someone kills it.
   `stage2_time.py`, `stage2_freq.py`, `perf.py`) read this state from
   `shakermaker.shakermaker` at call time.
 - `shakermaker/core_calls.py:26-48` — `_win_run` (Windows-only large-stack thread).
-- `shakermaker/perf.py:149-171` — `_print_perf_stats` (per-rank counters reduced on
-  rank 0); `perf.py:21`, `perf.py:57-136` — `SM_PERF_JSON`, `_NodeMonitor`
-  (`SM_NODE_MONITOR`).
+- `shakermaker/profiler.py` — `PROFILER.stage` (per-rank counters gathered on rank 0,
+  only with `SM_PROFILE=on`; `run()` no longer prints "Performance statistics");
+  `shakermaker/perf.py` — `SM_PERF_JSON`, `_NodeMonitor` (`SM_NODE_MONITOR`).
 - `shakermaker/shakermaker.py:980-993` — `enable_mpi`, `mpi_is_master_process`,
   `mpi_rank`, `mpi_nprocs`.
 
@@ -97,9 +97,9 @@ sets this unconditionally before `mpirun`.
 ## Known hang (fixed): Stage 2 hangs after computation finishes
 
 - **Symptom**: the science finishes (output complete and valid) but the job never
-  releases its nodes — it hangs right before the "Performance statistics" block.
-- **Root cause**: `_print_perf_stats()` (`perf.py:149`) calls `comm.Reduce(...)` on every
-  rank — a blocking collective. If **any single rank** dies before reaching it without
+  releases its nodes — it hung right before the "Performance statistics" block, since replaced by the profiler.
+- **Root cause**: the end-of-run counters were reduced with `comm.Reduce(...)` on every
+  rank — a blocking collective, as `PROFILER.stage`'s gather is with `SM_PROFILE=on`. If **any single rank** dies before reaching it without
   `comm.Abort()`, every other rank waits there forever.
 - **Fix**: `run()` wraps the accumulation of each received pair in
   `try/except Exception: traceback.print_exc(); comm.Abort()`
